@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import {
-  listEventsForCoverage, createEvent, updateEvent, deleteEvent,
+  listEventsForCoverage, listEventsForAnalyst, createEvent, updateEvent, deleteEvent,
   listAttachmentsForEvents, listEventContactIds, setEventContacts, listEventContacts,
   type EventContactTag,
   type CreateEventInput,
@@ -21,6 +21,17 @@ export function useCoverageEvents(coverageId: string | undefined) {
     queryFn: () => listEventsForCoverage(coverageId!),
     enabled: ready && !!coverageId,
     staleTime: 15_000,
+  })
+}
+
+/** An analyst's logs, by username -- what a name in a brief opens. */
+export function useAnalystEvents(username: string | undefined) {
+  const { ready } = useCommandCenterSession()
+  return useQuery<ActivityFeedRow[]>({
+    queryKey: [...ccKeys.all, 'analyst-events', username ?? ''],
+    queryFn: () => listEventsForAnalyst(username!),
+    enabled: ready && !!username,
+    staleTime: 60_000,
   })
 }
 

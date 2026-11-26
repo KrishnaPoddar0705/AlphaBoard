@@ -24,6 +24,8 @@ import AnalystLens from './AnalystLens'
 import AnalyticsPanel from './AnalyticsPanel'
 import EntryDrawer from './EntryDrawer'
 import CompanyLogsView, { type CompanyTarget } from './CompanyLogsView'
+import AnalystLogsView from './AnalystLogsView'
+import type { BriefEntity } from './briefEntities'
 import HomeSkeleton from './HomeSkeleton'
 import { EventContactsContext } from '@/hooks/commandCenter/eventContactsContext'
 import { useEventContacts } from '@/hooks/commandCenter/useCommandCenterEvents'
@@ -55,6 +57,10 @@ export default function HomeView({ onLog, onLogFor }: { onLog: () => void; onLog
   const openStock = (coverageId: string, ticker: string, companyName: string | null) =>
     setOpened({ coverageId, ticker, companyName })
   const [drawer, setDrawer] = useState<ActivityFeedRow | null>(null)
+  // A name in a brief: an analyst opens their past work, a company its logs.
+  const [analyst, setAnalyst] = useState<string | null>(null)
+  const openEntity = (e: BriefEntity) =>
+    e.kind === 'analyst' ? setAnalyst(e.username) : openStock(e.coverageId, e.ticker, e.companyName)
   // The table's search box. Page state, not a URL filter: it changes on every keystroke.
   const [query, setQuery] = useState('')
   const met = useEventContacts(rows)
@@ -148,7 +154,7 @@ export default function HomeView({ onLog, onLogFor }: { onLog: () => void; onLog
       <TickerTape rows={derived.tape} now={now} onOpen={openEntry} />
 
       {/* Admins only (renders nothing otherwise): the morning brief comes first. */}
-      <BriefsPanel />
+      <BriefsPanel board={board} onOpenEntity={openEntity} />
 
       {/* items-start: each panel is as tall as its content, so a short "What changed"
           does not stretch into an empty box beside a long "Needs you". */}
@@ -210,6 +216,7 @@ export default function HomeView({ onLog, onLogFor }: { onLog: () => void; onLog
       </div>
 
       <CompanyLogsView target={opened} board={board} onClose={() => setOpened(null)} onOpenDetails={setDrawer} onLog={onLogFor} />
+      <AnalystLogsView username={analyst} onClose={() => setAnalyst(null)} onOpenDetails={setDrawer} />
       <EntryDrawer entry={drawer} onClose={() => setDrawer(null)} />
     </div>
     </EventContactsContext.Provider>

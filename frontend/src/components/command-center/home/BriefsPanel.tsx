@@ -4,6 +4,8 @@ import BriefCard from './BriefCard'
 import BriefDetail from './BriefDetail'
 import { useBriefs } from '@/hooks/commandCenter/useBriefs'
 import BriefsSkeleton, { BriefsBody } from './BriefsSkeleton'
+import type { OpenEntity } from './BriefMentions'
+import type { CoverageBoardRow } from '@/lib/commandCenter/types'
 
 /**
  * Admins' morning read: the last five daily briefs then the latest weekly one as a strip of
@@ -12,7 +14,14 @@ import BriefsSkeleton, { BriefsBody } from './BriefsSkeleton'
  *
  * Renders nothing for anyone but an org admin.
  */
-export default function BriefsPanel({ className = '' }: { className?: string }) {
+interface Props {
+  board: CoverageBoardRow[]
+  /** A clicked analyst or company in a brief. */
+  onOpenEntity: OpenEntity
+  className?: string
+}
+
+export default function BriefsPanel({ board, onOpenEntity, className = '' }: Props) {
   const { data, isPending, enabled, generate, polling, roleKnown } = useBriefs()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // Hold the space until we know who is looking: popping the panel in late shoves the
@@ -60,7 +69,7 @@ export default function BriefsPanel({ className = '' }: { className?: string }) 
               <BriefCard key={b.id} brief={b} selected={b.id === selected?.id} onSelect={() => setSelectedId(b.id)} />
             ))}
           </div>
-          {selected && <BriefDetail key={selected.id} brief={selected} />}
+          {selected && <BriefDetail key={selected.id} brief={selected} board={board} onOpenEntity={onOpenEntity} />}
         </>
       )}
     </TerminalPanel>

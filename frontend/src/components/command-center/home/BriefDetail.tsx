@@ -1,14 +1,28 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { svanRatingOf } from '@/lib/commandCenter/constants'
-import type { Brief } from '@/lib/commandCenter/types'
+import type { Brief, CoverageBoardRow } from '@/lib/commandCenter/types'
 import { useBriefAudioUrl } from '@/hooks/commandCenter/useBriefs'
 import { briefDateLabel } from './briefFormat'
+import { entityMatcher } from './briefEntities'
+import { BriefText, type OpenEntity } from './BriefMentions'
 
 const chip = 'rounded border border-[#D7D0C2] px-1.5 py-0.5 font-mono text-[10px] text-[#3A3830]'
 
-/** The open brief: podcast, the bullets, and the counts they were written from. */
-export default function BriefDetail({ brief }: { brief: Brief }) {
+interface Props {
+  brief: Brief
+  /** The coverage board: which tickers in the text are companies that can be opened. */
+  board: CoverageBoardRow[]
+  onOpenEntity: OpenEntity
+}
+
+/**
+ * The open brief: podcast, the bullets, and the counts they were written from. Analysts
+ * and companies named in the text are mentions that open their work in a modal.
+ */
+export default function BriefDetail({ brief, board, onOpenEntity }: Props) {
   const [transcript, setTranscript] = useState(false)
+  const matcher = useMemo(() => entityMatcher(brief, board), [brief, board])
+  const rich = (text: string) => <BriefText text={text} matcher={matcher} onOpen={onOpenEntity} />
   const audio = useBriefAudioUrl(brief.audio_path)
   const { stats } = brief
 
@@ -19,7 +33,7 @@ export default function BriefDetail({ brief }: { brief: Brief }) {
           {brief.kind === 'weekly' ? 'Weekly brief' : 'Daily brief'} · {briefDateLabel(brief)} ·{' '}
           {stats.entries} logs, {stats.companies} companies, {stats.analysts} analysts
         </p>
-        {brief.headline && <h3 className="font-mono text-sm font-semibold text-[#1C1B17]">{brief.headline}</h3>}
+        {brief.headline && <h3 className="font-mono text-sm font-semibold text-[#1C1B17]">{rich(brief.headline)}</h3>}
       </header>
 
       {brief.audio_path && (
@@ -45,7 +59,7 @@ export default function BriefDetail({ brief }: { brief: Brief }) {
             <ol className="flex flex-col gap-1 rounded-md bg-[#F1EEE0] px-3 py-2">
               {brief.script?.map((turn, i) => (
                 <li key={i} className="font-mono text-[11px] leading-relaxed text-[#1C1B17]">
-                  <span className="font-semibold text-[#D06030]">{turn.speaker}:</span> {turn.text}
+                  <span className="font-semibold text-[#D06030]">{turn.speaker}:</span> {rich(turn.text)}
                 </li>
               ))}
             </ol>
@@ -57,7 +71,7 @@ export default function BriefDetail({ brief }: { brief: Brief }) {
         {brief.bullets.map((b, i) => (
           <li key={i} className="flex gap-2 font-mono text-xs leading-relaxed text-[#1C1B17]">
             <span className="select-none text-[#D06030]">▸</span>
-            <span>{b}</span>
+            <span>{rich(b)}</span>
           </li>
         ))}
       </ul>

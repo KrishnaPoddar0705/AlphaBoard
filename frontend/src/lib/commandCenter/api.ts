@@ -221,6 +221,25 @@ export async function listEventsForCoverage(coverageId: string): Promise<Activit
   )
 }
 
+/**
+ * One person's logs, newest first, by the username a brief names them with. "Theirs"
+ * follows ownerName(): the analyst on the entry, else whoever created it.
+ */
+export async function listEventsForAnalyst(username: string, limit = 200): Promise<ActivityFeedRow[]> {
+  // Double-quoted so a dot or comma in a username cannot break the or() filter.
+  const u = `"${username.replace(/"/g, '\\"')}"`
+  return unwrap(
+    await supabase
+      .from('cc_activity_feed')
+      .select('*')
+      .or(`analyst_username.eq.${u},and(analyst_id.is.null,created_by_username.eq.${u})`)
+      .order('event_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(limit),
+    'Could not load their work'
+  )
+}
+
 export interface CreateEventInput extends EventDraft {
   /**
    * Minted client-side BEFORE this call so attachments can upload in the background
