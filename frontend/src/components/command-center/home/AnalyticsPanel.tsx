@@ -1,5 +1,5 @@
-import { useMemo } from 'react'
-import { ResponsiveBar } from '@nivo/bar'
+import { useEffect, useMemo, useState } from 'react'
+import { Bar } from '@nivo/bar'
 import TerminalPanel, { PanelEmpty } from './TerminalPanel'
 import { KIND_LABELS } from '@/lib/commandCenter/constants'
 import { formatDayShort } from '@/lib/commandCenter/format'
@@ -43,10 +43,34 @@ function Bars({ rows }: { rows: Array<{ label: string; value: number; sub?: stri
   )
 }
 
+/**
+ * The box's own size, in its own CSS pixels. Nivo's Responsive* charts measure with
+ * getBoundingClientRect, which on the home screen (`md:[zoom:1.2]`) returns the zoomed
+ * size -- so the chart was drawn 1.2x too big and then zoomed again, spilling over the
+ * legend and the next column. A ResizeObserver's contentRect is not zoomed.
+ */
+function useBoxSize<T extends HTMLElement>() {
+  // A callback ref (held in state), so a box that mounts later -- after the empty state
+  // gives way to data -- is still observed.
+  const [el, ref] = useState<T | null>(null)
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  useEffect(() => {
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(([e]) => {
+      const { width, height } = e.contentRect
+      setSize((s) => (s.width === width && s.height === height ? s : { width, height }))
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [el])
+  return [ref, size] as const
+}
+
 const label = 'mb-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-[#6F6A60]'
 
 /** Counts of what the desk logged. No projections, no scores. */
 export default function AnalyticsPanel({ entries, analysts, roster, teams, now, className }: Props) {
+  const [chartRef, chart] = useBoxSize<HTMLDivElement>()
   const weekly = useMemo(() => weeklyCounts(entries, now, 5), [entries, now])
   const kindsPresent = KINDS.filter((k) => weekly.some((w) => (w[k] ?? 0) > 0))
   const totalWeeks = weekly.reduce((n, w) => n + KINDS.reduce((m, k) => m + (w[k] ?? 0), 0), 0)
@@ -69,8 +93,11 @@ export default function AnalyticsPanel({ entries, analysts, roster, teams, now, 
         <div className="grid gap-4 p-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="min-w-0">
             <p className={label}>Entries per week · by type</p>
-            <div className="h-[180px]">
-              <ResponsiveBar
+            <div ref={chartRef} className="h-[180px] overflow-hidden">
+              {chart.width > 0 && (
+              <Bar
+                width={chart.width}
+                height={chart.height}
                 data={weekly.map((w) => ({ ...w, week: formatDayShort(w.week) }))}
                 keys={kindsPresent}
                 indexBy="week"
@@ -88,6 +115,7 @@ export default function AnalyticsPanel({ entries, analysts, roster, teams, now, 
                   tooltip: { container: { fontFamily: 'ui-monospace, monospace', fontSize: 11 } },
                 }}
               />
+              )}
             </div>
             <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
               {kindsPresent.map((k) => (
