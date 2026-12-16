@@ -1,7 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import Hero from '../components/home/Hero.astro';
-import Record from '../components/home/Record.astro';
+import Lifecycle from '../components/home/Lifecycle.astro';
 import Matrix from '../components/home/Matrix.astro';
 import Forensics from '../components/home/Forensics.astro';
 import ThinkingBoard from '../components/home/ThinkingBoard.astro';
@@ -20,11 +20,11 @@ import { softwareApplication, faqPage } from '../lib/schema';
   schema={[softwareApplication(), faqPage(HOME_FAQ)]}
 >
   <Hero />
-  <Record />
+  <Lifecycle />
   <Matrix />
   <Forensics />
-  <ThinkingBoard />
   <Memory />
+  <ThinkingBoard />
   <Figures />
   <India />
   <Access />

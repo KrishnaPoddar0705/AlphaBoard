@@ -1,0 +1,149 @@
+---
+/**
+ * The lifecycle, "one loop, four drawings": the night of the hero's stage carries on into a
+ * hairline loop (research, document, query, track, round again), then each step with its
+ * own drawing. A spine down the left fills as you read. Figures play only while on screen.
+ */
+import LifecycleFig from '../ui/LifecycleFig.astro';
+import { LIFECYCLE } from '../../data/lifecycle';
+
+const C = 240, Y = 200, R = 150;
+const nodes = LIFECYCLE.map((s, i) => {
+  const a = (i * Math.PI) / 2;
+  return { ...s, x: C + R * Math.sin(a), y: Y - R * Math.cos(a), side: ['top', 'right', 'bottom', 'left'][i] };
+});
+const trail = `M${(C + R * Math.sin(-0.8)).toFixed(1)},${(Y - R * Math.cos(-0.8)).toFixed(1)} A${R},${R} 0 0 1 ${C},${Y - R}`;
+---
+<section class="lc chapter chapter--night" id="lifecycle" data-section="lifecycle" aria-labelledby="lc-title" data-lifecycle>
+  <div class="hook">
+    <div class="say" data-reveal>
+      <h2 id="lc-title" class="type-wide"><span class="soft">One platform.</span> Your entire investment research lifecycle.</h2>
+      <p class="lead">From the first read of an annual report to the question a partner asks three years later: research, document, query and track, in one book your whole team keeps.</p>
+    </div>
+    <svg class="loop" viewBox="0 0 480 400" aria-hidden="true" data-fig>
+      <circle class="ring" cx={C} cy={Y} r={R} pathLength="1" />
+      <circle class="ring2" cx={C} cy={Y} r={R - 22} />
+      <g class="comet"><path d={trail} /><circle cx={C} cy={Y - R} r="4.5" /></g>
+      {nodes.map((n, i) => (
+        <g class={`node node--${n.side}`} style={`--i:${i}`}>
+          <circle cx={n.x} cy={n.y} r="7" />
+          <text class="n" x={n.side === 'right' ? n.x + 16 : n.side === 'left' ? n.x - 16 : n.x} y={n.side === 'top' ? n.y - 30 : n.side === 'bottom' ? n.y + 28 : n.y - 6}>{n.n}</text>
+          <text class="v" x={n.side === 'right' ? n.x + 16 : n.side === 'left' ? n.x - 16 : n.x} y={n.side === 'top' ? n.y - 14 : n.side === 'bottom' ? n.y + 44 : n.y + 12}>{n.verb}</text>
+        </g>
+      ))}
+      <text class="mid" x={C} y={Y + 5}>AlphaBoard</text>
+    </svg>
+  </div>
+
+  <div class="flow">
+  <span class="spine" aria-hidden="true"><span class="fill"></span></span>
+  <ol class="steps">
+    {LIFECYCLE.map((s) => (
+      <li class="step" data-step>
+        <div class="copy">
+          <p class="num"><span class="pip" aria-hidden="true"></span>{s.n}. {s.verb}</p>
+          <h3>{s.title}</h3>
+          <p class="body">{s.body}</p>
+          <ul class="tags">{s.tags.map((t) => <li>{t}</li>)}</ul>
+        </div>
+        <div class="art"><LifecycleFig kind={s.kind} /></div>
+      </li>
+    ))}
+  </ol>
+  </div>
+</section>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-lifecycle]');
+  if (root) {
+    // Figures loop only while they are on screen.
+    const io = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle('is-on', e.isIntersecting)), { threshold: 0.25 });
+    root.querySelectorAll('[data-fig]').forEach((f) => io.observe(f));
+    // The step being read lights its pip.
+    const read = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle('is-read', e.isIntersecting)), { rootMargin: '-40% 0px -40% 0px' });
+    root.querySelectorAll('[data-step]').forEach((s) => read.observe(s));
+    // The spine fills with the reader's progress through the steps.
+    const list = root.querySelector<HTMLElement>('.flow');
+    const fill = root.querySelector<HTMLElement>('.spine .fill');
+    let queued = false;
+    const sync = () => {
+      queued = false;
+      if (!list || !fill) return;
+      const r = list.getBoundingClientRect();
+      const p = Math.min(1, Math.max(0, (innerHeight * 0.5 - r.top) / r.height));
+      fill.style.transform = `scaleY(${p})`;
+    };
+    addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(sync); } }, { passive: true });
+    sync();
+  }
+</script>
+
+<style>
+  .lc {
+    --lc-line: var(--night-line); --lc-faint: var(--night-faint); --lc-ink: var(--paper-on-ink);
+    --lc-text: var(--paper-on-ink); --lc-dim: var(--night-fine);
+    padding: clamp(96px, 12vw, 160px) var(--margin) clamp(96px, 10vw, 144px); overflow: hidden;
+  }
+  .hook { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap); align-items: center; }
+  .say { grid-column: 1 / 7; display: grid; gap: 24px; justify-items: start; }
+  h2 { font-size: clamp(40px, 5.2vw, 84px); line-height: 1; text-wrap: balance; max-width: 11em; }
+  h2 .soft { display: block; color: var(--signal); }
+  .lead { font-size: var(--s-2); line-height: 1.45; color: var(--paper-on-ink-soft); max-width: 40ch; }
+
+  .loop { grid-column: 7 / 13; width: 100%; height: auto; overflow: visible; }
+  .ring { fill: none; stroke: var(--lc-line); stroke-dasharray: 1; stroke-dashoffset: 1; animation: lc-ring 2.4s var(--ease-out) forwards paused; }
+  .ring2 { fill: none; stroke: var(--lc-faint); stroke-dasharray: 2 6; }
+  .comet { transform-origin: 240px 200px; animation: lc-orbit 8s linear infinite paused; }
+  .comet path { fill: none; stroke: var(--signal); stroke-width: 2; opacity: 0.7; }
+  .comet circle { fill: var(--signal); filter: drop-shadow(0 0 6px var(--signal)); }
+  .node circle { fill: var(--field-night); stroke: var(--paper-on-ink); stroke-width: 1.25; transform-box: fill-box; transform-origin: center; animation: lc-node 8s var(--ease) calc(var(--i) * 2s - 0.15s) infinite paused; }
+  .node text { font-family: var(--text); text-anchor: middle; fill: var(--paper-on-ink); }
+  .node--right text { text-anchor: start; }
+  .node--left text { text-anchor: end; }
+  .node .n { font-size: 12px; fill: var(--lc-dim); }
+  .node .v { font-size: 16px; animation: lc-verb 8s var(--ease) calc(var(--i) * 2s - 0.15s) infinite paused; }
+  .mid { font-family: var(--display); font-size: 26px; text-anchor: middle; fill: var(--paper-on-ink); }
+  .loop:global(.is-on) * { animation-play-state: running; }
+
+  @keyframes lc-ring { to { stroke-dashoffset: 0; } }
+  @keyframes lc-orbit { to { transform: rotate(360deg); } }
+  @keyframes lc-node { 0% { transform: scale(1.7); fill: var(--signal); stroke: var(--signal); } 18%, 100% { transform: scale(1); fill: var(--field-night); stroke: var(--paper-on-ink); } }
+  @keyframes lc-verb { 0% { fill: var(--signal); } 22%, 100% { fill: var(--paper-on-ink); } }
+
+  .flow { position: relative; margin-top: clamp(72px, 9vw, 128px); padding-left: 40px; }
+  .steps { display: grid; gap: clamp(72px, 9vw, 136px); }
+  .spine { position: absolute; left: 6px; top: 8px; bottom: 8px; width: 1px; background: var(--night-rule); }
+  .fill { position: absolute; inset: 0; background: linear-gradient(var(--signal), var(--signal-2)); transform: scaleY(0); transform-origin: top; }
+  .step { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap); align-items: center; }
+  .copy { grid-column: 1 / 6; display: grid; gap: 20px; justify-items: start; }
+  .art { grid-column: 7 / 13; }
+  .num { position: relative; font-size: 16px; color: var(--night-fine); }
+  .pip {
+    position: absolute; left: -40px; top: 50%; width: 12px; height: 12px; transform: translateY(-50%); border-radius: 50%;
+    background: var(--field-night); border: 1px solid var(--night-fine); transition: background 400ms var(--ease), border-color 400ms var(--ease), box-shadow 400ms var(--ease);
+  }
+  .step:global(.is-read) .pip { background: var(--signal); border-color: var(--signal); box-shadow: 0 0 12px var(--signal); }
+  .step:global(.is-read) .num { color: var(--signal); }
+  h3 { font-family: var(--display); font-weight: 400; font-size: var(--s-4); line-height: 1.02; text-wrap: balance; color: var(--paper-on-ink); }
+  .body { font-size: 17px; line-height: 1.55; color: var(--paper-on-ink-soft); max-width: 52ch; }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tags li { font-size: var(--s-0); padding: 4px 12px; border: 1px solid var(--night-rule); border-radius: 999px; color: var(--paper-on-ink); }
+
+  @media (max-width: 960px) {
+    .say, .loop { grid-column: 1 / -1; }
+    .loop { max-width: 480px; justify-self: center; margin-top: 48px; }
+    .copy, .art { grid-column: 1 / -1; }
+    .art { margin-top: 32px; }
+  }
+  @media (max-width: 760px) {
+    h2 { font-size: 11vw; }
+    h3 { font-size: 30px; }
+    .flow { padding-left: 28px; }
+    .pip { left: -28px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ring { animation: none; stroke-dashoffset: 0; }
+    .comet, .node circle, .node .v { animation: none; }
+    .fill { transform: scaleY(1); }
+  }
+</style>

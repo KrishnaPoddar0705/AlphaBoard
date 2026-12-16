@@ -1,11 +1,11 @@
 ---
 /**
  * Hero, "the orb on a shaped stage": the app's thinking orb, drawn large on a night field
- * cut with the ledger's cloth-tab notch. It moves through every state but working, a few
- * seconds each, crossfading (see lib/orbs.ts).
+ * cut with the ledger's cloth-tab notch. It moves through the sphere-like states (not working,
+ * breathing or shaping), a few seconds each, crossfading (see lib/orbs.ts).
  */
 import { RING_COLOURS } from '../../data/forensics';
-const STATES = 'searching,solving,listening,connecting,composing,breathing,weaving,shaping';
+const STATES = 'searching,solving,listening,connecting,composing,weaving';
 ---
 <section class="hero" data-section="hero" data-hero aria-labelledby="hero-title">
   <div class="say">

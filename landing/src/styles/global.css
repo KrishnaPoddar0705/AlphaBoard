@@ -36,6 +36,10 @@
   --steel: #7fa6d9;
   --night-rule: rgb(241 238 224 / 0.12);
   --night-fine: rgb(205 200 182 / 0.72);
+  --night-cell: rgb(255 90 42 / 0.16);
+  --night-fill: rgb(241 238 224 / 0.08);
+  --night-line: rgb(241 238 224 / 0.55);
+  --night-faint: rgb(241 238 224 / 0.16);
 
   /* The Forensics report card, in the app's own colours (frontend forensicsFormat.ts). */
   --fx-card: #fffdf7;
