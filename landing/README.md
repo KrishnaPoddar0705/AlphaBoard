@@ -78,12 +78,13 @@ self-hosted (the type slot was overridden to the product's family; `ibm-plex-san
   `src/lib/diamonds.ts` on `[data-diamond="main|metal|heat"]`, home page only and only on dark
   chapters (they read badly on paper). Each pauses off-screen. The house style's no-glow rule is
   waived for these at the client's request.
-- **Night and the thinking orbs:** `.chapter--night` (`--field-night`) is used twice: the Forensics
-  chapter on the home page and the footer. Its accents are the Forensics risk bands (`--signal` red,
+- **Night and the thinking orbs:** `.chapter--night` (`--field-night`) is used three times: the
+  hero's stage, the Forensics chapter on the home page and the footer. Its accents are the Forensics risk bands (`--signal` red,
   `--signal-2` amber, paper, `--steel` blue). `src/lib/orbs.ts` draws the app's own loading orb
   (`thinking-orbs`, vanilla `thinking-orbs/engine`, no React shipped) large and tinted over a plane
-  of dotted rings, on `[data-orb]` (a comma list of states cycles with a crossfade: the Forensics
-  orb moves searching, solving, connecting); `[data-orb-mini]` draws it at the app's 20/64px size on the
+  of dotted rings, on `[data-orb]` (a comma list of states cycles with a crossfade, `data-hold` /
+  `data-fade` set the seconds: the hero runs every state but working at 2.5s each, the Forensics
+  orb moves searching, solving, connecting at 7s); `[data-orb-mini]` draws it at the app's 20/64px size on the
   Forensics card. In the Forensics chapter each ring is one of the 13 check categories of the
   illustrative report in `src/data/forensics.ts`, riskiest nearest the orb. The glow on the plane
   is the second waiver of the no-glow rule, at the client's request. Scenes pause off-screen and

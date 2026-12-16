@@ -12,6 +12,7 @@
  *             dense field, Forensics leaves it at 1 so each ring is one category
  * data-tint   the orb's ink
  * data-dots, data-dot-size   density over the 64px preset (default 8 and 0.4)
+ * data-hold, data-fade       seconds each state holds and crossfades (default 7 and 1.6)
  *
  * Decorative: the element holds no content and is aria-hidden. Without JS or canvas the
  * dark field behind it simply shows. Reduced motion paints one still frame. Each scene
@@ -42,6 +43,7 @@ type Opts = Record<string, number>;
 const PAIRS = [['latRings', 'lonDensity'], ['rings', 'lonDensity'], ['lanes', 'segs']];
 const COUNTS = ['orbitN', 'ghostN', 'nodeN', 'strandN', 'signals'];
 const RADII = ['rBase', 'rDepth', 'rActive', 'rDot', 'ghostR', 'partR', 'partRDepth', 'nodeR', 'nodeRDepth'];
+const ICON = ['iconD']; // the outline's dot density (shaping)
 function densify(opts: Opts, count: number, radius: number): Opts {
   const out = { ...opts };
   const done = new Set<string>();
@@ -52,7 +54,10 @@ function densify(opts: Opts, count: number, radius: number): Opts {
     }
   }
   for (const k of COUNTS) if (out[k] && !done.has(k)) out[k] = Math.round(out[k] * count);
+  for (const k of ICON) if (out[k] != null) out[k] = Math.max(0.02, out[k] * count);
   for (const k of RADII) if (out[k] != null) out[k] *= radius;
+  // Ribbon, ring and wave size their dots through this multiplier, not the radius keys.
+  out.rSizeMul = (out.rSizeMul ?? 1) * radius;
   return out;
 }
 
@@ -62,7 +67,7 @@ interface Scene { draw: (t: number) => void; resize: () => void }
 /** One orb state, resolved and densified for a large canvas. */
 interface Look { mode: string; speed: number; opts: Opts; frame: (typeof MODE_FRAMES)[keyof typeof MODE_FRAMES] }
 
-/** How long each state holds, and how long two states crossfade, in seconds. */
+/** Default seconds each state holds, and how long two states crossfade. */
 const HOLD = 7;
 const FADE = 1.6;
 
@@ -84,6 +89,8 @@ function scene(host: HTMLElement): Scene | null {
     .split(',').flatMap((c) => Array.from({ length: spread }, () => rgb(c)));
   const baseDots = Number(host.dataset.dots || 8);
   const baseSize = Number(host.dataset.dotSize || 0.4);
+  const hold = Number(host.dataset.hold || HOLD);
+  const fadeFor = Number(host.dataset.fade || FADE);
 
   let looks: Look[] = [];
   const build = (small: boolean) => {
@@ -178,11 +185,11 @@ function scene(host: HTMLElement): Scene | null {
     ctx.save();
     ctx.translate(cx - size / 2, cy - size * 0.93);
     // Which state holds now, and how far into the crossfade to the next one.
-    const cycle = HOLD + FADE;
+    const cycle = hold + fadeFor;
     const at = t / cycle;
     const cur = Math.floor(at) % looks.length;
     const into = (at - Math.floor(at)) * cycle;
-    const mix = looks.length > 1 && into > HOLD ? (into - HOLD) / FADE : 0;
+    const mix = looks.length > 1 && into > hold ? (into - hold) / fadeFor : 0;
     const ease = mix * mix * (3 - 2 * mix);
     const paintLook = (l: Look, alpha: number) => {
       if (alpha <= 0.001) return;
