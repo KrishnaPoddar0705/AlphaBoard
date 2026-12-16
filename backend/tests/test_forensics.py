@@ -305,9 +305,42 @@ def test_resolve_searches_names(monkeypatch):
     assert R.yahoo_search("Alembic Pharmaceuticals")[0] == "APLLTD.NS"  # NSE preferred
 
 
+def test_name_queries_and_plausibility():
+    from app.forensics import resolve as R
+    qs = R.name_queries("LEAPINDIA", None)
+    assert qs[:3] == ["LEAP INDIA", "LEAPINDIA", "LEAPINDI"] and "LEAPIND" in qs
+    assert R.name_queries("LEAPINDIA", "LEAP India Ltd")[0] == "LEAP India Ltd"
+    assert R.plausible("LEAPIND.NS", "LEAPINDIA", None)
+    assert not R.plausible("TATAPOWER.NS", "TATAMOTORS", None)   # namesake prefix
+    assert not R.plausible("LEAPFROG.NS", "LEAPINDIA", None)
+    assert R.plausible("APLLTD.NS", "ALEMBIC PHARMA", "Alembic Pharmaceuticals", "Alembic Pharmaceuticals Limited")
+
+
+def test_leapindia_resolves_to_leapind_on_every_source(monkeypatch):
+    """Prod: coverage stores LEAPINDIA; the exchange symbol is LEAPIND (Yahoo LEAPIND.NS)."""
+    import app.market as market
+    import app.screener as scr
+    searched = []
+
+    def search(q):
+        searched.append(q)
+        return ([{"symbol": "LEAPFROG.NS", "name": "Leapfrog Ltd"}, {"symbol": "LEAPIND.NS", "name": "LEAP India Limited"},
+                 {"symbol": "LEAPIND.BO", "name": "LEAP India Limited"}] if q == "LEAP INDIA" else [])
+    monkeypatch.setattr(market, "search_stocks", search)
+    monkeypatch.setattr(scr, "search_codes", lambda q: [])  # Screener search finds nothing
+    monkeypatch.setattr(engine, "_screener_has", lambda code: code == "LEAPIND")
+    monkeypatch.setattr(engine, "_yahoo_has", lambda sym: sym in ("LEAPIND.NS", "LEAPIND.BO"))
+    ids, tried = engine.resolve_listing("LEAPINDIA", None, None)
+    assert ids["yahoo"] == "LEAPIND.NS" and ids["screener"] == "LEAPIND" and ids["symbol"] == "LEAPIND"
+    assert "yahoo:LEAPFROG.NS" not in tried       # implausible hit never probed
+    assert searched[0] == "LEAP INDIA"            # stopped at the first search that resolved both
+
+
 def test_resolve_listing_uses_screener_search_and_sme_suffix(monkeypatch):
     """A name typed as a ticker: Screener's own search finds the page; Yahoo needs -SM.NS."""
     import app.screener as scr
+    import app.market as market
+    monkeypatch.setattr(market, "search_stocks", lambda q: [])
     monkeypatch.setattr(scr, "search_codes", lambda q: ["APLLTD"] if "ALEMBIC" in q.upper() else [])
     monkeypatch.setattr(engine, "_screener_has", lambda code: code == "APLLTD")
     monkeypatch.setattr(engine, "_yahoo_has", lambda sym: sym == "APLLTD-SM.NS")
