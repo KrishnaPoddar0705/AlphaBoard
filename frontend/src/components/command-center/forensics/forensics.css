@@ -19,3 +19,8 @@
   #fx-print a { color: #1C1B17; }
   #fx-print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Run checklist: the bar under the check being revealed (duration set inline). */
+@keyframes fx-fill { from { width: 0; } to { width: 100%; } }
+.fx-fill { width: 0; animation-name: fx-fill; animation-timing-function: linear; animation-fill-mode: forwards; }
+@media (prefers-reduced-motion: reduce) { .fx-fill { animation: none; width: 100%; } }

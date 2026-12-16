@@ -167,13 +167,15 @@ export async function getForensicProgress(coverageId: string): Promise<RunProgre
   return ((res.data as { progress?: RunProgress | null } | null)?.progress) ?? null
 }
 
-export async function runForensics(coverageId: string): Promise<void> {
+/** Starts a run; resolves with the run's checklist (every item pending) so it can draw at once. */
+export async function runForensics(coverageId: string): Promise<RunProgress | null> {
   const { data: { session } } = await supabase.auth.getSession()
   if (!session?.access_token) throw new Error('Not signed in yet. Reload and try again.')
   try {
-    await api.post('/api/command-center/forensics/run', { coverage_id: coverageId }, {
+    const res = await api.post<{ progress?: RunProgress | null }>('/api/command-center/forensics/run', { coverage_id: coverageId }, {
       headers: { Authorization: `Bearer ${session.access_token}` },
     })
+    return res.data?.progress ?? null
   } catch (err) {
     const e = err as { response?: { status?: number; data?: { detail?: string } } }
     const status = e.response?.status
