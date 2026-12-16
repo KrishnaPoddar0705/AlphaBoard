@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ScanSearch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,8 @@ import ForensicsReport from './ForensicsReport'
 import ForensicsProgress from './ForensicsProgress'
 import ForensicsRail from './ForensicsRail'
 import ProgressExit from './ProgressExit'
-import { useRunHandoff } from './useRunHandoff'
+import ReportSkeleton from './ReportSkeleton'
+import { useRunPresentation } from './useRunPresentation'
 import FadeContent from '@/components/reactbits/FadeContent'
 
 /**
@@ -69,59 +70,83 @@ function StockPanel({ stock, row }: { stock: CoverageBoardRow; row?: ForensicRow
   const run = useRunForensics()
   const report = useForensicReport(stock.id, row?.status === 'ready' ? row.finished_at : null)
   const running = (row?.status === 'running' && !isStale(row)) || run.isPending
-  const failed = !running && (row?.status === 'failed' || (!!row && isStale(row)))
-  const ready = row?.status === 'ready' && !!report.data
-  const handoff = useRunHandoff(running, ready, failed)
+  const failed = !running && (row?.status === 'failed' || (!!row && isStale(row)) || run.isError)
   const progress = useForensicProgress(stock.id, running)
+  const show = useRunPresentation({
+    running, failed, live: progress.data, report: row?.status === 'ready' ? report.data : null,
+  })
   const start = () => run.mutate(stock.id)
-  const error = run.error?.message
   const name = stock.company_name ?? stock.ticker
 
-  if (handoff.phase === 'report' && report.data) {
-    const body = <ForensicsReport report={report.data} onRerun={start} rerunning={run.isPending} />
-    // React Bits FadeContent: the report comes up out of a soft focus as the checklist leaves.
-    return handoff.animate
-      ? <FadeContent key={row?.finished_at ?? ''} trigger="mount" effect="focus" duration={0.7} ease="power2.out">{body}</FadeContent>
-      : body
-  }
-  if (handoff.phase === 'idle' && row?.status === 'ready' && report.isPending) {
-    return <div className="h-96 animate-pulse rounded-md bg-[#EFE9DA]" />
-  }
+  // Moving from the tall checklist to the shorter skeleton: bring the panel's top back
+  // into view rather than leaving the page scrolled past it.
+  const top = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (show.stage !== 'skeleton' || !top.current) return
+    if (top.current.getBoundingClientRect().top < 0) top.current.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }, [show.stage])
 
-  const finishing = handoff.phase === 'done' || handoff.phase === 'out'
-  return (
-    <ProgressExit leaving={handoff.phase === 'out'} onLeft={handoff.left}>
-      <div className="rounded-md border border-[#1C1B17] bg-[#FFFDF7] p-5">
-        <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6F6A60]">Forensic financial screening</p>
-        <h2 className="font-mono text-xl font-semibold text-[#1C1B17]">
-          {name} <span className="text-[13px] font-normal text-[#6F6A60]">{stock.ticker}</span>
-        </h2>
-
-        {running || finishing ? (
-          <ForensicsProgress progress={progress.data} name={name} complete={finishing} />
-        ) : (
-          <>
-            {failed && (
-              <p className="mt-3 font-mono text-[12px] text-[#B23B2A]">{row?.error ?? 'The last run did not finish.'} Run it again.</p>
-            )}
-            <p className="mt-3 max-w-2xl text-[13px] leading-relaxed text-[#1C1B17]">
-              No report yet. Run Forensics screens this company the way a forensic CA would: revenue and earnings quality, cash
-              conversion, working capital, leverage, capital allocation, governance, audit, tax, ownership and external red flags --
-              90 checks, each with its formula, history and source, plus the patterns that connect them.
-            </p>
-            <p className="mt-2 font-mono text-[11px] text-[#6F6A60]">
-              Sources: Screener.in · Drishti (results, filings, concalls, news) · the latest annual report (notes, auditor's report and
-              annexures, governance report) · Yahoo Finance · Google News.
-            </p>
-            <Button className="mt-4" onClick={start} disabled={run.isPending}>
-              <ScanSearch className="h-4 w-4" /> Run Forensics
-            </Button>
-          </>
+  let body: React.ReactNode
+  if (show.stage === 'report' && report.data) {
+    const r = <ForensicsReport report={report.data} onRerun={start} rerunning={run.isPending} />
+    // React Bits FadeContent: the report comes up out of a soft focus as the skeleton leaves.
+    body = show.animate
+      ? <FadeContent key={row?.finished_at ?? ''} trigger="mount" effect="focus" duration={0.6} ease="power2.out">{r}</FadeContent>
+      : r
+  } else if (show.stage === 'skeleton' || show.stage === 'exit-skeleton') {
+    body = (
+      <ProgressExit key="skeleton" leaving={show.stage === 'exit-skeleton'} onLeft={show.left}>
+        <FadeContent trigger="mount" effect="focus" duration={0.45} ease="power2.out">
+          <ReportSkeleton name={name} ticker={stock.ticker} counts={show.counts} finishing={show.finishing} />
+        </FadeContent>
+      </ProgressExit>
+    )
+  } else if (show.watched) {
+    body = (
+      <ProgressExit key="run" leaving={show.stage === 'exit-run'} onLeft={show.left}>
+        <Frame name={name} ticker={stock.ticker}>
+          <ForensicsProgress progress={show.display} name={name} active={show.active} />
+        </Frame>
+      </ProgressExit>
+    )
+  } else if (row?.status === 'ready') {
+    // A finished report opened from the list: its own skeleton while it loads.
+    body = report.isError
+      ? <Frame name={name} ticker={stock.ticker}><p className="mt-3 font-mono text-[12px] text-[#B23B2A]">{report.error.message}</p></Frame>
+      : <ReportSkeleton name={name} ticker={stock.ticker} counts={row.counts} />
+  } else {
+    body = (
+      <Frame name={name} ticker={stock.ticker}>
+        {failed && (
+          <p className="mt-3 font-mono text-[12px] text-[#B23B2A]">{run.error?.message ?? row?.error ?? 'The last run did not finish.'} Run it again.</p>
         )}
-        {error && <p className="mt-3 font-mono text-[12px] text-[#B23B2A]">{error}</p>}
-        {report.isError && <p className="mt-3 font-mono text-[12px] text-[#B23B2A]">{report.error.message}</p>}
-      </div>
-    </ProgressExit>
+        <p className="mt-3 max-w-2xl text-[13px] leading-relaxed text-[#1C1B17]">
+          No report yet. Run Forensics screens this company the way a forensic CA would: revenue and earnings quality, cash
+          conversion, working capital, leverage, capital allocation, governance, audit, tax, ownership and external red flags --
+          90 checks, each with its formula, history and source, plus the patterns that connect them.
+        </p>
+        <p className="mt-2 font-mono text-[11px] text-[#6F6A60]">
+          Sources: Screener.in · Drishti (results, filings, concalls, news) · the latest annual report (notes, auditor's report and
+          annexures, governance report) · Yahoo Finance · Google News.
+        </p>
+        <Button className="mt-4" onClick={start} disabled={run.isPending}>
+          <ScanSearch className="h-4 w-4" /> Run Forensics
+        </Button>
+      </Frame>
+    )
+  }
+  return <div ref={top} className="scroll-mt-24">{body}</div>
+}
+
+function Frame({ name, ticker, children }: { name: string; ticker: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-md border border-[#1C1B17] bg-[#FFFDF7] p-5">
+      <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6F6A60]">Forensic financial screening</p>
+      <h2 className="font-mono text-xl font-semibold text-[#1C1B17]">
+        {name} <span className="text-[13px] font-normal text-[#6F6A60]">{ticker}</span>
+      </h2>
+      {children}
+    </div>
   )
 }
 

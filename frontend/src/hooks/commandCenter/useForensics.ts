@@ -43,7 +43,9 @@ export function useRunForensics() {
     // The server has marked the row running; say so in the cache at once. Otherwise, until
     // the list refetches, the row still reads 'ready' with the previous report and the
     // panel shows that old report as if the new run had finished.
-    onSuccess: (_data, coverageId) => {
+    // A previous run's last snapshot must not flash as this run's progress.
+    onMutate: (coverageId) => { qc.removeQueries({ queryKey: keys.progress(coverageId) }) },
+    onSuccess: (progress, coverageId) => {
       const now = new Date().toISOString()
       qc.setQueryData<{ rows: ForensicRow[]; missingTable: boolean }>(keys.rows(), (prev) => {
         if (!prev) return prev
@@ -55,7 +57,7 @@ export function useRunForensics() {
         } as ForensicRow
         return { ...prev, rows: [...rest, row] }
       })
-      qc.removeQueries({ queryKey: keys.progress(coverageId) })
+      qc.setQueryData(keys.progress(coverageId), progress ?? null)
     },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.rows() }),
   })

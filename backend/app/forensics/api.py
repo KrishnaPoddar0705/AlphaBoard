@@ -125,8 +125,11 @@ def start(coverage_id: str, token: str, user_id: str) -> Dict[str, Any]:
         _inflight.add(coverage_id)
 
     now = datetime.now(timezone.utc).isoformat()
+    # The whole checklist, every item pending: the UI draws it on the click instead of a
+    # placeholder that the first progress write would then replace.
+    progress = engine.Progress().snapshot()
     row = {"coverage_id": coverage_id, "organization_id": cov.get("organization_id"), "ticker": cov["ticker"],
-           "status": "running", "report": None, "risk_score": None, "risk_band": None, "error": None, "run_by": user_id, "started_at": now, "finished_at": None, "updated_at": now}
+           "status": "running", "report": {"progress": progress}, "risk_score": None, "risk_band": None, "error": None, "run_by": user_id, "started_at": now, "finished_at": None, "updated_at": now}
     res = _rest("POST", "cc_forensic_reports", token, params={"on_conflict": "coverage_id"},
                 headers={"Prefer": "resolution=merge-duplicates,return=minimal", "Content-Type": "application/json"}, json=row)
     if res.status_code >= 400:
@@ -135,4 +138,4 @@ def start(coverage_id: str, token: str, user_id: str) -> Dict[str, Any]:
         print(f"[forensics] start failed HTTP {res.status_code}: {res.text[:200]}")
         raise HTTPException(status_code=502, detail="Could not start the report.")
     _pool.submit(_work, cov, token)
-    return {"status": "running", "coverage_id": coverage_id, "ticker": cov["ticker"], "started_at": now}
+    return {"status": "running", "coverage_id": coverage_id, "ticker": cov["ticker"], "started_at": now, "progress": progress}
