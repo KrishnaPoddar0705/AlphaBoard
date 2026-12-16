@@ -3,6 +3,7 @@ import { FileDown, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { ForensicReport } from '@/lib/commandCenter/forensics'
 import ForensicsSummary from './ForensicsSummary'
+import ForensicsGaps from './ForensicsGaps'
 import { Closing, RedFlags } from './ForensicsFindings'
 import ForensicsChecklist from './ForensicsChecklist'
 import { exportForensicsPdf } from './exportForensicsPdf'
@@ -59,6 +60,7 @@ export default function ForensicsReport({ report, onRerun, rerunning }: Props) {
       </header>
 
       <ForensicsSummary report={report} />
+      <ForensicsGaps report={report} onOpen={reveal} />
       <RedFlags report={report} onOpen={reveal} />
       <ForensicsChecklist report={report} open={open} onToggle={toggle} />
       <Closing report={report} />

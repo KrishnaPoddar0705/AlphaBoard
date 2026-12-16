@@ -313,6 +313,29 @@ def drishti_concall(ids, quarter: Optional[str]) -> Optional[Dict[str, Any]]:
                     items=items, source_url=transcript, subtitle="Management commentary, analysed")
 
 
+def drishti_guidance_history(ids, limit: int = 6) -> Optional[Dict[str, Any]]:
+    """Guidance from the last few analysed concalls, oldest first, for the
+    guidance-vs-delivery check (forensics C89)."""
+    data = _drishti("/concalls", {**_ident(ids, True), "limit": limit, "detailed": "true"})
+    rows = (data or {}).get("data") or []
+    calls = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        short = row.get("short_analysis") or {}
+        expanded = row.get("expanded_analysis") or {}
+        bullets = _as_bullets(short.get("guidance"))
+        detail = expanded.get("guidance")
+        if bullets or (isinstance(detail, str) and detail.strip()):
+            calls.append({"quarter": row.get("quarter"), "label": _quarter_label(row.get("quarter")), "date": row.get("date"),
+                          "bullets": bullets[:12], "markdown": detail if isinstance(detail, str) else None,
+                          "url": row.get("transcript_url")})
+    if not calls:
+        return None
+    calls.sort(key=lambda c: str(c.get("date") or c.get("quarter") or ""))
+    return {"calls": calls}
+
+
 # "as filed": the company's own operating profit line, which usually differs from
 # Screener's Sales - Expenses (Screener excludes other income; filings vary).
 EARNINGS_ROWS = [("revenue", "Revenue"), ("operating_profit", "Operating profit (as filed)"),

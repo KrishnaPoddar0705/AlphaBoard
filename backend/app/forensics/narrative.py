@@ -34,7 +34,7 @@ def _compact(report: Dict[str, Any], results: Dict[str, Dict[str, Any]]) -> str:
     payload = {
         "company": report["company"], "period": report["period"],
         "score": {k: report["score"][k] for k in ("overall", "band", "withheld", "coverage_pct", "tested", "applicable")},
-        "listing": report.get("listing"), "sources": report.get("sources"),
+        "listing": report.get("listing"), "sources": report.get("sources"), "data_gaps": report.get("data_gaps"),
         "counts": report["counts"],
         "top_flags": report["top_flags"],
         "flagged_checks": [{"id": r["id"], "name": r["name"], "status": r["status"], "value": r["value"],

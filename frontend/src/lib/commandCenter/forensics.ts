@@ -94,6 +94,12 @@ export interface ForensicReport {
   timeline: Evidence[]
   sources: Array<{ source: string; ok: boolean; error: string | null; seconds: number }>
   listing?: { yahoo: string; screener: string | null; via: string | null; tried: string[] }
+  /** Sources that failed and annual-report sections not found, with the checks each left untested. */
+  data_gaps?: Array<{ source: string; label: string; reason: string; checks: string[] }>
+  annual_report?: {
+    title: string | null; url: string | null; pages_read: number; pages_total: number; error: string | null
+    sections: Record<string, { page: number; url: string }>; missing: string[]
+  } | null
   documents: { annual_reports: Array<{ title: string; url: string }>; credit_ratings: Array<{ title: string; url: string }> }
   evidence_screened: number
   steps: Array<{ step: string; detail: string }>

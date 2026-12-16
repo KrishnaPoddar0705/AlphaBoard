@@ -127,6 +127,8 @@ pydantic-core==2.46.4
     # via pydantic
 pyjwt==2.13.0
     # via supabase-auth
+pypdf==7.4.0
+    # via -r requirements.txt
 python-dateutil==2.9.0.post0
     # via pandas
 python-dotenv==1.2.2

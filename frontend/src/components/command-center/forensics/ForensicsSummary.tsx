@@ -108,6 +108,8 @@ const SOURCE_NAME: Record<string, string> = {
   drishti_concall: 'Drishti · concall',
   drishti_events: 'Drishti · filings',
   drishti_news: 'Drishti · news',
+  drishti_guidance: 'Drishti · guidance history',
+  annual_report: 'Annual report',
 }
 
 /** A score withheld for thin coverage: say so first, and show which sources came back empty. */

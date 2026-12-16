@@ -14,3 +14,4 @@ pandas
 numpy
 apscheduler
 posthog
+pypdf>=5.0
