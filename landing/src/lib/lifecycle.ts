@@ -67,7 +67,7 @@ export function mountLifecycle(root: HTMLElement): void {
     for (let b = 0; b < beats - 1; b++) {
       const t = b + 0.58; // the beat holds for its first 58%, then hands over
       const out = panels[b], inn = panels[b + 1];
-      const outLines = out.querySelectorAll('.w, [data-line]');
+      const outLines = out.querySelectorAll('.w, [data-line], [data-pop], .part');
 
       // Exit: blur out word by word, quicker than the entrance.
       tl.to(outLines, { opacity: 0, filter: 'blur(8px)', duration: 0.12, stagger: 0.004, ease: 'power3.in' }, t)
@@ -92,14 +92,16 @@ export function mountLifecycle(root: HTMLElement): void {
         if (i === b - 1) tl.to(c, { attr: { r: 6 }, fill: '#0b0a09', duration: 0.12, ease: 'power2.out' }, t);
       });
 
-      // Entrance: the next panel's words land with a blur, then its body, then its features.
+      // Entrance: the next panel's words land with a blur, then its line, then its two products.
       tl.set(inn, { autoAlpha: 1 }, t + 0.1)
         .fromTo(inn.querySelectorAll('.num'), { opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.12, ease: 'expo.out' }, t + 0.12)
         .fromTo(inn.querySelectorAll('.w'), { opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.16, stagger: 0.014, ease: 'expo.out' }, t + 0.15)
-        .fromTo(inn.querySelectorAll('.body, .lead'), { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.18, ease: 'power4.out' }, t + 0.26);
-      if (!desk) {
-        tl.fromTo(inn.querySelectorAll('[data-tag]'), { opacity: 0 }, { opacity: 1, duration: 0.1, stagger: 0.03, ease: 'power2.out' }, t + 0.32);
-      } else {
+        .fromTo(inn.querySelectorAll('.line, .lead'), { opacity: 0, filter: 'blur(8px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.18, ease: 'power4.out' }, t + 0.26)
+        // The parts: hairlines draw across, pills and lines land, each check ticks in turn.
+        .fromTo(inn.querySelectorAll('.part'), { borderTopColor: 'rgba(241,238,224,0)' }, { borderTopColor: 'rgba(241,238,224,0.12)', duration: 0.12 }, t + 0.3)
+        .fromTo(inn.querySelectorAll('[data-pop]'), { opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)', duration: 0.12, stagger: 0.022, ease: 'expo.out' }, t + 0.32)
+        .fromTo(inn.querySelectorAll('.checks path'), { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.08, stagger: 0.022, ease: 'power3.out' }, t + 0.36);
+      if (desk) {
         const leads = callouts(b).filter((e) => e.matches('.lead-line'));
         const labels = callouts(b).filter((e) => e.matches('.co'));
         tl.set([...leads, ...labels], { autoAlpha: 1 }, t + 0.22)

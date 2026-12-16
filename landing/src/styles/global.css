@@ -179,6 +179,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .chapter--tone { background: var(--ground-2); }
 .chapter--night { background: var(--field-night); color: var(--paper-on-ink); }
 .chapter--night :focus-visible { outline-color: var(--signal); }
+.chapter--night ::selection { background: var(--signal); color: var(--field-night); }
 
 /* Entrance: content is visible without JS; .js turns the travel on. */
 .js [data-reveal] > * {

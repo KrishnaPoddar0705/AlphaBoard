@@ -2,8 +2,9 @@
 /**
  * The lifecycle, "one orb, four pillars": a stage that holds still while the page scrolls
  * through it (lib/lifecycle.ts scrubs it with GSAP ScrollTrigger). The thinking orb changes
- * state with each pillar, a hairline dial turns the pillar's node to the top, and its
- * features are drawn out of the orb on leader lines.
+ * state with each pillar, a hairline dial turns the pillar's node to the top, and its two
+ * products are drawn out of the orb on leader lines. Each pillar's copy is a line and two
+ * parts: a pill linking to the product's page, with a call to action or a checklist.
  *
  * Without the stage (no JS, reduced motion, a short phone screen) the same markup reads as
  * a plain list: the opening line, the orb cycling on its own clock, then the four pillars.
@@ -18,9 +19,9 @@ const at = (deg: number, r: number) => {
   return { x: C + r * Math.sin(a), y: C - r * Math.cos(a) };
 };
 const nodes = LIFECYCLE.map((s, i) => ({ ...s, ...at(i * 90, R), label: at(i * 90, R + 46) }));
-/** Each feature leaves the orb's edge, runs out past the dial, then turns level to its label. */
-const ANGLES = [52, 128, 232];
-const callouts = LIFECYCLE.flatMap((s, i) => s.tags.map((tag, j) => {
+/** Each product leaves the orb's edge, runs out past the dial, then turns level to its label. */
+const ANGLES = [56, 124];
+const callouts = LIFECYCLE.flatMap((s, i) => s.parts.map(({ pill: tag }, j) => {
   const a = ANGLES[j];
   const from = at(a, 158), elbow = at(a, 252);
   const dir = Math.sin((a * Math.PI) / 180) >= 0 ? 1 : -1;
@@ -45,8 +46,20 @@ const pct = (v: number) => `${(v / 6).toFixed(3)}%`;
           <article class="panel" data-panel aria-labelledby={`lc-${s.kind}`}>
             <p class="num" data-line><span class="pip" aria-hidden="true"></span>{s.n}. {s.verb}</p>
             <h3 id={`lc-${s.kind}`}>{words(s.title).map((w) => <span class="w">{w} </span>)}</h3>
-            <p class="body" data-line>{s.body}</p>
-            <ul class="tags">{s.tags.map((t) => <li data-tag>{t}</li>)}</ul>
+            <p class="line" data-line>{s.line}</p>
+            <div class="parts">
+              {s.parts.map((p) => (
+                <div class="part">
+                  <a class="pill" href={p.href} data-pop>{p.pill}</a>
+                  {p.cta && <a class="cta" href={p.href} data-pop>{p.cta} <span class="arrow" aria-hidden="true">→</span></a>}
+                  {p.checks && (
+                    <ul class="checks">
+                      {p.checks.map((c) => <li data-pop><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.6l3.2 3.1L13 4.6" pathLength="1" /></svg>{c}</li>)}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </div>
           </article>
         ))}
       </div>
@@ -130,9 +143,22 @@ const pct = (v: number) => `${(v / 6).toFixed(3)}%`;
   .num { font-size: 16px; color: var(--signal); display: flex; align-items: center; gap: 12px; }
   .pip { width: 10px; height: 10px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 12px var(--signal); }
   h3 { font-family: var(--display); font-weight: 400; font-size: var(--s-4); line-height: 1.02; text-wrap: balance; color: var(--paper-on-ink); }
-  .body { font-size: 17px; line-height: 1.55; color: var(--paper-on-ink-soft); max-width: 52ch; }
-  .tags { display: flex; flex-wrap: wrap; gap: 8px; }
-  .tags li { font-size: var(--s-0); padding: 4px 12px; border: 1px solid var(--night-rule); border-radius: 999px; color: var(--paper-on-ink); }
+  .line { font-size: var(--s-2); line-height: 1.45; color: var(--paper-on-ink-soft); max-width: 36ch; }
+  .parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); width: 100%; margin-top: 8px; }
+  .part { display: grid; gap: 14px; align-content: start; justify-items: start; padding-top: 18px; border-top: 1px solid var(--night-rule); }
+  .pill {
+    font-size: 14px; line-height: 1; padding: 8px 14px; border: 1px solid var(--signal); border-radius: 999px; color: var(--paper-on-ink);
+    text-decoration: none; transition: background-color 200ms var(--ease), color 200ms var(--ease);
+  }
+  .pill:hover { background: var(--signal); color: var(--field-night); }
+  .cta { font-family: var(--display); font-size: clamp(20px, 1.7vw, 26px); line-height: 1.15; color: var(--paper-on-ink); text-decoration: none; text-wrap: balance; }
+  .cta .arrow { display: inline-block; color: var(--signal); transition: transform 200ms var(--ease); }
+  .cta:hover .arrow { transform: translateX(4px); }
+  .pill:focus-visible, .cta:focus-visible { outline: 1px solid var(--signal); outline-offset: 4px; }
+  .checks { display: grid; gap: 9px; }
+  .checks li { display: flex; align-items: center; gap: 10px; font-size: 15px; line-height: 1.3; color: var(--paper-on-ink-soft); }
+  .checks svg { flex: none; width: 16px; height: 16px; }
+  .checks path { fill: none; stroke: var(--signal); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
 
   /* ---- The stage: held still while the track scrolls past it ---- */
   .lc:global(.is-staged) .track { height: calc(100svh - var(--head) + 450svh); }
@@ -145,7 +171,6 @@ const pct = (v: number) => `${(v / 6).toFixed(3)}%`;
   .lc:global(.is-staged) .panel--open { visibility: visible; }
   .lc:global(.is-staged) .art { grid-column: 6 / 13; grid-row: 1; align-self: center; }
   .lc:global(.is-staged) .disc { width: min(76%, 64svh); }
-  .lc:global(.is-staged) .tags { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .lc:global(.is-staged) .co, .lc:global(.is-staged) .lead-line, .lc:global(.is-staged) .comet { display: block; }
   .lc:global(.is-staged) .co, .lc:global(.is-staged) .lead-line { visibility: hidden; }
   .co {
@@ -166,19 +191,24 @@ const pct = (v: number) => `${(v / 6).toFixed(3)}%`;
     .co { font-size: 13px; max-width: 9em; }
   }
 
-  /* Phones and tablets: the orb above, the words below, the features stay as tags. */
+  /* Phones and tablets: the orb above, the words below; the products show only as pills. */
   @media (max-width: 960px) {
     .lc:global(.is-staged) .stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 34%) 1fr auto; }
     .lc:global(.is-staged) .art { grid-column: 1; grid-row: 1; height: 100%; display: grid; place-items: center; padding-top: 12px; }
     .lc:global(.is-staged) .disc { width: auto; height: 100%; max-width: 100%; }
     .lc:global(.is-staged) .copy { grid-column: 1; grid-row: 2; align-items: center; padding-top: 8px; }
-    .lc:global(.is-staged) .tags { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
     .lc:global(.is-staged) .co, .lc:global(.is-staged) .lead-line { display: none; }
     .lc:global(.is-staged) .rail { grid-column: 1; grid-row: 3; gap: 8px; padding-bottom: 12px; }
     .lc:global(.is-staged) .panel { gap: 12px; }
     .lc:global(.is-staged) h3 { font-size: clamp(25px, 6.4vw, 40px); }
-    .lc:global(.is-staged) .body { font-size: 14.5px; line-height: 1.5; }
-    .lc:global(.is-staged) .tags li { font-size: 12.5px; padding: 3px 10px; }
+    .lc:global(.is-staged) .line { font-size: 15px; }
+    .lc:global(.is-staged) .parts { gap: 14px; margin-top: 2px; }
+    .lc:global(.is-staged) .part { gap: 10px; padding-top: 12px; }
+    .lc:global(.is-staged) .pill { font-size: 12.5px; padding: 6px 10px; }
+    .lc:global(.is-staged) .cta { font-size: 17px; }
+    .lc:global(.is-staged) .checks { gap: 6px; }
+    .lc:global(.is-staged) .checks li { font-size: 13px; gap: 7px; }
+    .lc:global(.is-staged) .checks svg { width: 13px; height: 13px; }
     .lc:global(.is-staged) .rail button { min-height: 40px; gap: 8px; padding: 6px 0; }
     .lc:global(.is-staged) h2 { font-size: clamp(36px, 9.6vw, 64px); }
     .lc:global(.is-staged) .lead { font-size: 16px; }
