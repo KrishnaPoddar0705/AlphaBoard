@@ -6,7 +6,8 @@ import pandas as pd
 import pytest
 
 from app.forensics import calc, engine, patterns, textscan
-from app.forensics.checks import NA, NT, REGISTRY
+from app.forensics.checks import CATEGORIES, NA, NT, REGISTRY
+from app.forensics.patterns import score
 from app.forensics.fin import EvidenceItem, Fin, Table, table_from_frame, table_from_screener
 from app.screener import parse_company_page
 
@@ -254,12 +255,67 @@ def test_score_floors_on_critical():
 
 def test_full_report_assembles_without_network(monkeypatch):
     raw = _raw()
-    monkeypatch.setattr(engine, "gather", lambda t: (raw, [{"source": k, "ok": True, "error": None, "seconds": 0} for k in raw]))
+    monkeypatch.setattr(engine, "gather", lambda ids, progress=None: (raw, [{"source": k, "ok": True, "error": None, "seconds": 0} for k in raw]))
+    monkeypatch.setattr(engine, "_probe", lambda ids: True)
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    rep = engine.run("COASTCORP.NS", "Food")
+    snaps = []
+    rep = engine.run("COASTCORP", "Food", market=None, on_progress=snaps.append)
+    assert rep["listing"]["yahoo"] == "COASTCORP.NS"  # a bare symbol is an NSE listing, not a US one
+    assert rep["company"]["currency_unit"] == "₹ Cr"
+    # Progress ticks every category, and the last snapshot has every step finished.
+    assert len(snaps) >= len(CATEGORIES)
+    last = snaps[-1]
+    assert all(s["status"] in ("done", "failed", "skipped") for s in last["steps"])
+    assert all(c["status"] not in ("pending", "running") for c in last["checks"])
     assert rep["company"]["name"] == "Coastal Corporation Ltd"
     assert len(rep["checks"]) == len(REGISTRY)
     assert 0 < len(rep["top_flags"]) <= 10
     assert rep["narrative"]["generated_by"] == "engine"
     assert rep["score"]["overall"] is not None
     assert {m["name"] for m in rep["models"]} >= {"Beneish M", "Altman Z''", "Piotroski F", "DuPont ROE"}
+
+
+# --- ticker resolution and the withheld score ------------------------------
+
+def test_resolve_cleans_messy_coverage_tickers():
+    from app.forensics import resolve as R
+    assert R.clean("acmesolar.ns.ns ")["base"] == "ACMESOLAR"
+    assert R.clean("ACMESOLAR.NS.NS")["suffix"] == "NS"
+    first = R.candidates("LEAPINDIA", None, None, search=False)[0]
+    assert first["yahoo"] == "LEAPINDIA.NS" and first["screener"] == "LEAPINDIA"
+    assert R.candidates("VOLTAS", "BSE", None, search=False)[0]["yahoo"] == "VOLTAS.BO"
+    assert R.candidates("500325.BO", None, None, search=False)[0]["scrip_code"] == "500325"
+    us = R.candidates("AAPL", "US", None, search=False)
+    assert us[0]["yahoo"] == "AAPL" and not us[0]["indian"] and len(us) == 1
+    # A company name typed as a ticker is not a symbol: only search can resolve it.
+    assert R.candidates("ALEMBIC PHARMA.NS", None, None, search=False) == []
+
+
+def test_resolve_searches_names(monkeypatch):
+    from app.forensics import resolve as R
+    import app.market as market
+    monkeypatch.setattr(market, "search_stocks", lambda q: [
+        {"symbol": "APLLTD.BO", "name": "Alembic Pharmaceuticals", "market": "BSE"},
+        {"symbol": "APLLTD.NS", "name": "Alembic Pharmaceuticals", "market": "NSE"}])
+    got = R.candidates("ALEMBIC PHARMA.NS", None, "Alembic Pharmaceuticals Ltd")
+    assert got[0]["yahoo"] == "APLLTD.NS"  # NSE preferred
+
+
+def test_score_withheld_when_coverage_is_thin():
+    rows = {f"X{i}": {"id": f"X{i}", "category": "revenue", "status": "NOT_TESTABLE"} for i in range(10)}
+    rows["G1"] = {"id": "G1", "category": "governance", "status": "GREEN", "confidence": "Low"}
+    sc = score(rows)
+    assert sc["overall"] is None and sc["band"] == "Insufficient data"
+    assert "Missing data is not a pass" in sc["withheld"]
+
+
+def test_no_statements_run_is_not_scored(monkeypatch):
+    monkeypatch.setattr(engine, "gather", lambda ids, progress=None: ({"news": []}, [{"source": "news", "ok": True, "error": None, "seconds": 0}]))
+    monkeypatch.setattr(engine, "_probe", lambda ids: False)
+    import app.market as market
+    monkeypatch.setattr(market, "search_stocks", lambda q: [])
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    rep = engine.run("NOSUCHCO", "Auto")
+    assert rep["score"]["overall"] is None and rep["score"]["band"] == "Insufficient data"
+    assert rep["listing"]["tried"] == ["NOSUCHCO.NS", "NOSUCHCO.BO"]
+    assert "Not scored" in rep["narrative"]["summary"][0]

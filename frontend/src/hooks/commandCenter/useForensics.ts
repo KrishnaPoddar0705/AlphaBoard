@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  getForensicReport, isStale, listForensicRows, runForensics,
-  type ForensicReport, type ForensicRow,
+  getForensicProgress, getForensicReport, isStale, listForensicRows, runForensics,
+  type ForensicReport, type ForensicRow, type RunProgress,
 } from '@/lib/commandCenter/forensics'
 import { useCommandCenterSession } from './useCommandCenterSession'
 import { ccKeys } from './useCoverage'
@@ -9,9 +9,10 @@ import { ccKeys } from './useCoverage'
 const keys = {
   rows: () => [...ccKeys.all, 'forensics', 'rows'] as const,
   report: (coverageId: string) => [...ccKeys.all, 'forensics', 'report', coverageId] as const,
+  progress: (coverageId: string) => [...ccKeys.all, 'forensics', 'progress', coverageId] as const,
 }
 
-/** Every report's summary row. Polls every 5s while any run is in flight. */
+/** Every report's summary row. Polls every 3s while any run is in flight. */
 export function useForensicRows() {
   const { ready } = useCommandCenterSession()
   return useQuery<{ rows: ForensicRow[]; missingTable: boolean }>({
@@ -19,7 +20,7 @@ export function useForensicRows() {
     queryFn: listForensicRows,
     enabled: ready,
     staleTime: 30_000,
-    refetchInterval: (q) => (q.state.data?.rows.some((r) => r.status === 'running' && !isStale(r)) ? 5_000 : false),
+    refetchInterval: (q) => (q.state.data?.rows.some((r) => r.status === 'running' && !isStale(r)) ? 3_000 : false),
   })
 }
 
@@ -40,5 +41,17 @@ export function useRunForensics() {
   return useMutation({
     mutationFn: runForensics,
     onSettled: () => qc.invalidateQueries({ queryKey: keys.rows() }),
+  })
+}
+
+/** The step-by-step checklist of a run in flight; polls every 1.2s while `active`. */
+export function useForensicProgress(coverageId: string | undefined, active: boolean) {
+  const { ready } = useCommandCenterSession()
+  return useQuery<RunProgress | null>({
+    queryKey: keys.progress(coverageId ?? ''),
+    queryFn: () => getForensicProgress(coverageId!),
+    enabled: ready && !!coverageId && active,
+    refetchInterval: active ? 1_200 : false,
+    staleTime: 0,
   })
 }

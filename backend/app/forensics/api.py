@@ -60,7 +60,7 @@ def _clean(o: Any) -> Any:
 
 def _coverage(coverage_id: str, token: str) -> Dict[str, Any]:
     res = _rest("GET", "cc_coverage", token, params={
-        "id": f"eq.{coverage_id}", "select": "id,ticker,company_name,sector,organization_id,is_active"})
+        "id": f"eq.{coverage_id}", "select": "id,ticker,company_name,sector,market,organization_id,is_active"})
     if res.status_code == 401:
         raise HTTPException(status_code=401, detail="Your session has expired. Reload and try again.")
     if res.status_code >= 400:
@@ -94,7 +94,9 @@ def _save(coverage_id: str, token: str, patch: Dict[str, Any]) -> None:
 def _work(cov: Dict[str, Any], token: str) -> None:
     cid = cov["id"]
     try:
-        report = engine.run(cov["ticker"], cov.get("sector"), cov.get("company_name"))
+        # While running, `report` holds only {"progress": ...}; the UI ticks each step off it.
+        report = engine.run(cov["ticker"], cov.get("sector"), cov.get("company_name"), cov.get("market"),
+                            on_progress=lambda p: _save(cid, token, {"report": {"progress": p}}))
         _save(cid, token, {
             "status": "ready", "report": report, "risk_score": report["score"]["overall"],
             "risk_band": report["score"]["band"], "counts": report["counts"], "error": None,
@@ -124,7 +126,7 @@ def start(coverage_id: str, token: str, user_id: str) -> Dict[str, Any]:
 
     now = datetime.now(timezone.utc).isoformat()
     row = {"coverage_id": coverage_id, "organization_id": cov.get("organization_id"), "ticker": cov["ticker"],
-           "status": "running", "error": None, "run_by": user_id, "started_at": now, "finished_at": None, "updated_at": now}
+           "status": "running", "report": None, "risk_score": None, "risk_band": None, "error": None, "run_by": user_id, "started_at": now, "finished_at": None, "updated_at": now}
     res = _rest("POST", "cc_forensic_reports", token, params={"on_conflict": "coverage_id"},
                 headers={"Prefer": "resolution=merge-duplicates,return=minimal", "Content-Type": "application/json"}, json=row)
     if res.status_code >= 400:

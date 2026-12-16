@@ -81,7 +81,7 @@ export interface ForensicReport {
   retrieved_at: string
   duration_s?: number
   score: {
-    overall: number | null; band: string | null; coverage_pct: number; tested: number; applicable: number
+    overall: number | null; band: string | null; withheld?: string | null; coverage_pct: number; tested: number; applicable: number
     critical_floor: boolean; method: string; categories: Record<string, CategoryScore>
   }
   counts: Record<CheckStatus, number>
@@ -93,6 +93,7 @@ export interface ForensicReport {
   growth: { label: string | null; basis: Array<{ id: string; name: string; status: CheckStatus; value: string | null }> }
   timeline: Evidence[]
   sources: Array<{ source: string; ok: boolean; error: string | null; seconds: number }>
+  listing?: { yahoo: string; screener: string | null; via: string | null; tried: string[] }
   documents: { annual_reports: Array<{ title: string; url: string }>; credit_ratings: Array<{ title: string; url: string }> }
   evidence_screened: number
   steps: Array<{ step: string; detail: string }>
@@ -104,6 +105,14 @@ export interface ForensicReport {
     growth_reasoning: string | null
     generated_by: string
   }
+}
+
+/** Live state of a run, written to report.progress by the engine while it works. */
+export type StepStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
+export interface RunProgress {
+  steps: Array<{ key: string; group: 'data' | 'finish'; label: string; status: StepStatus; detail?: string | null }>
+  checks: Array<{ id: string; category: string; name: string; status: 'pending' | 'running' | CheckStatus }>
+  categories: Array<{ key: string; label: string }>
 }
 
 export interface ForensicRow {
@@ -143,6 +152,13 @@ export async function getForensicReport(coverageId: string): Promise<ForensicRep
   const res = await supabase.from('cc_forensic_reports').select('report').eq('coverage_id', coverageId).maybeSingle()
   if (res.error) throw new Error(`Could not load the report: ${res.error.message}`)
   return (res.data?.report as ForensicReport | null) ?? null
+}
+
+/** report.progress only -- polled while a run is in flight. */
+export async function getForensicProgress(coverageId: string): Promise<RunProgress | null> {
+  const res = await supabase.from('cc_forensic_reports').select('progress:report->progress').eq('coverage_id', coverageId).maybeSingle()
+  if (res.error) throw new Error(`Could not load run progress: ${res.error.message}`)
+  return ((res.data as { progress?: RunProgress | null } | null)?.progress) ?? null
 }
 
 export async function runForensics(coverageId: string): Promise<void> {
