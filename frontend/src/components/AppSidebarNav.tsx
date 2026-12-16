@@ -2,7 +2,7 @@ import * as React from "react"
 import { Link, useLocation } from "react-router-dom"
 import {
   BarChart3, CalendarDays, ChevronRight, Clock, Gauge, LayoutGrid, LineChart, PenLine, Radio,
-  Stethoscope, Table2, Target, TrendingUp, Users,
+  ScanSearch, Stethoscope, Table2, Target, TrendingUp, Users,
 } from "lucide-react"
 import {
   SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuButton,
@@ -19,6 +19,7 @@ type Icon = React.ComponentType<{ className?: string }>
  */
 const COMMAND_CENTER: Array<{ view: string | null; title: string; icon: Icon }> = [
   { view: null, title: "Today", icon: Gauge },
+  { view: "forensics", title: "Forensics", icon: ScanSearch },
   { view: "board", title: "Coverage", icon: LayoutGrid },
   { view: "matrix", title: "Matrix", icon: Table2 },
   { view: "thinking", title: "Thinking Board", icon: PenLine },

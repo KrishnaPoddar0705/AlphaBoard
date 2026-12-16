@@ -178,3 +178,27 @@ def get_company(code: str) -> Optional[Dict[str, Any]]:
     if data is not None:
         _PAGE_CACHE[code] = {"data": data, "expires": time.time() + PAGE_TTL}
     return data
+
+
+def get_company_basis(code: str, basis: str) -> Optional[Dict[str, Any]]:
+    """One specific basis ('consolidated' or 'standalone'), or None when the page is empty.
+
+    get_company() picks whichever basis answers first; the forensics engine needs both
+    to compare them, and never wants one silently substituted for the other.
+    """
+    code = code.strip().upper()
+    key = f"{code}:{basis}"
+    hit = _PAGE_CACHE.get(key)
+    if hit and hit["expires"] > time.time():
+        return hit["data"]
+    suffix = "consolidated/" if basis == "consolidated" else ""
+    url = f"{BASE}/company/{code}/{suffix}"
+    html = _fetch(url)
+    data = None
+    if html:
+        parsed = parse_company_page(html, url)
+        if parsed["tables"].get("profit-loss") or parsed["tables"].get("quarters"):
+            parsed["basis"] = basis.capitalize()
+            data = parsed
+    _PAGE_CACHE[key] = {"data": data, "expires": time.time() + PAGE_TTL}
+    return data

@@ -1,11 +1,12 @@
 import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
-export type View = 'home' | 'board' | 'matrix' | 'thinking' | 'calendar' | 'activity' | 'diagnostics'
+export type View = 'home' | 'forensics' | 'board' | 'matrix' | 'thinking' | 'calendar' | 'activity' | 'diagnostics'
 
 // Not exported: a value export alongside a component breaks Fast Refresh.
 const TITLES: Record<View, string> = {
   home: 'Today',
+  forensics: 'Forensics',
   board: 'Coverage',
   matrix: 'Matrix',
   thinking: 'Thinking Board',
