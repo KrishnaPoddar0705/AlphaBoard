@@ -256,7 +256,8 @@ def test_score_floors_on_critical():
 def test_full_report_assembles_without_network(monkeypatch):
     raw = _raw()
     monkeypatch.setattr(engine, "gather", lambda ids, progress=None: (raw, [{"source": k, "ok": True, "error": None, "seconds": 0} for k in raw]))
-    monkeypatch.setattr(engine, "_probe", lambda ids: True)
+    monkeypatch.setattr(engine, "_screener_has", lambda code: code == "COASTCORP")
+    monkeypatch.setattr(engine, "_yahoo_has", lambda sym: sym == "COASTCORP.NS")
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     snaps = []
     rep = engine.run("COASTCORP", "Food", market=None, on_progress=snaps.append)
@@ -279,16 +280,20 @@ def test_full_report_assembles_without_network(monkeypatch):
 
 def test_resolve_cleans_messy_coverage_tickers():
     from app.forensics import resolve as R
-    assert R.clean("acmesolar.ns.ns ")["base"] == "ACMESOLAR"
-    assert R.clean("ACMESOLAR.NS.NS")["suffix"] == "NS"
-    first = R.candidates("LEAPINDIA", None, None, search=False)[0]
-    assert first["yahoo"] == "LEAPINDIA.NS" and first["screener"] == "LEAPINDIA"
-    assert R.candidates("VOLTAS", "BSE", None, search=False)[0]["yahoo"] == "VOLTAS.BO"
-    assert R.candidates("500325.BO", None, None, search=False)[0]["scrip_code"] == "500325"
-    us = R.candidates("AAPL", "US", None, search=False)
-    assert us[0]["yahoo"] == "AAPL" and not us[0]["indian"] and len(us) == 1
+    assert R.clean("acmesolar.ns.ns ") == {"base": "ACMESOLAR", "suffix": "NS"}
+    assert R.clean("SHREEREF-SM.NS") == {"base": "SHREEREF", "suffix": "NS"}
+    assert R.clean("SHREEREF-SM.BS") == {"base": "SHREEREF", "suffix": "BO"}
+    assert R.yahoo_candidates("LEAPINDIA", None) == ["LEAPINDIA.NS", "LEAPINDIA.BO", "LEAPINDIA-SM.NS", "LEAPINDIA-SM.BO"]
+    assert R.yahoo_candidates("VOLTAS", "BSE")[0] == "VOLTAS.BO"
+    assert R.yahoo_candidates("500325.BO", None) == ["500325.BO"]
+    assert R.yahoo_candidates("AAPL", "US") == ["AAPL"]
     # A company name typed as a ticker is not a symbol: only search can resolve it.
-    assert R.candidates("ALEMBIC PHARMA.NS", None, None, search=False) == []
+    assert R.yahoo_candidates("ALEMBIC PHARMA.NS", None) == []
+    ids = R.ids_for("SHREEREF-SM.NS", "SHREEREF", "SHREEREF", None)
+    assert ids["symbol"] == "SHREEREF" and ids["screener"] == "SHREEREF" and ids["indian"]
+    assert R.ids_for("500325.BO", None, "500325.BO", None)["scrip_code"] == "500325"
+    us = R.ids_for("AAPL", None, "AAPL", "US")
+    assert not us["indian"] and us["symbol"] is None and us["screener"] is None
 
 
 def test_resolve_searches_names(monkeypatch):
@@ -297,8 +302,30 @@ def test_resolve_searches_names(monkeypatch):
     monkeypatch.setattr(market, "search_stocks", lambda q: [
         {"symbol": "APLLTD.BO", "name": "Alembic Pharmaceuticals", "market": "BSE"},
         {"symbol": "APLLTD.NS", "name": "Alembic Pharmaceuticals", "market": "NSE"}])
-    got = R.candidates("ALEMBIC PHARMA.NS", None, "Alembic Pharmaceuticals Ltd")
-    assert got[0]["yahoo"] == "APLLTD.NS"  # NSE preferred
+    assert R.yahoo_search("Alembic Pharmaceuticals")[0] == "APLLTD.NS"  # NSE preferred
+
+
+def test_resolve_listing_uses_screener_search_and_sme_suffix(monkeypatch):
+    """A name typed as a ticker: Screener's own search finds the page; Yahoo needs -SM.NS."""
+    import app.screener as scr
+    monkeypatch.setattr(scr, "search_codes", lambda q: ["APLLTD"] if "ALEMBIC" in q.upper() else [])
+    monkeypatch.setattr(engine, "_screener_has", lambda code: code == "APLLTD")
+    monkeypatch.setattr(engine, "_yahoo_has", lambda sym: sym == "APLLTD-SM.NS")
+    ids, tried = engine.resolve_listing("ALEMBIC PHARMA.NS", None, "Alembic Pharmaceuticals")
+    assert ids["screener"] == "APLLTD" and ids["symbol"] == "APLLTD" and ids["yahoo"] == "APLLTD-SM.NS"
+    assert "screener:APLLTD" in tried and "yahoo:APLLTD.NS" in tried
+
+
+def test_drishti_quarters_convert_to_screener_periods():
+    payload = {"table": {"columns": ["Line item", "Q4 FY25", "Q3 FY26", "Q4 FY26", "YoY %", "QoQ %"],
+                         "rows": [["Revenue", 100.0, 120.0, 130.0, 30.0, 8.3], ["Operating margin %", 10, 11, 12, None, None],
+                                  ["Net profit", 8.0, 9.5, 10.0, 25.0, 5.3]]},
+               "subtitle": "Consolidated \u00b7 \u20b9 Cr \u00b7 from the exchange filing", "source_url": None}
+    q = engine.quarters_from_drishti(payload)
+    assert q.periods == ["Mar 2025", "Dec 2025", "Mar 2026"]
+    assert q.get("Sales") == [100.0, 120.0, 130.0] and q.get("Net Profit") == [8.0, 9.5, 10.0]
+    assert q.basis == "Consolidated" and q.source.startswith("Drishti")
+    assert engine._q_to_month("Q1 FY27") == "Jun 2026"
 
 
 def test_score_withheld_when_coverage_is_thin():
@@ -311,11 +338,41 @@ def test_score_withheld_when_coverage_is_thin():
 
 def test_no_statements_run_is_not_scored(monkeypatch):
     monkeypatch.setattr(engine, "gather", lambda ids, progress=None: ({"news": []}, [{"source": "news", "ok": True, "error": None, "seconds": 0}]))
-    monkeypatch.setattr(engine, "_probe", lambda ids: False)
+    monkeypatch.setattr(engine, "_screener_has", lambda code: False)
+    monkeypatch.setattr(engine, "_yahoo_has", lambda sym: False)
     import app.market as market
+    import app.screener as scr
     monkeypatch.setattr(market, "search_stocks", lambda q: [])
+    monkeypatch.setattr(scr, "search_codes", lambda q: [])
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     rep = engine.run("NOSUCHCO", "Auto")
     assert rep["score"]["overall"] is None and rep["score"]["band"] == "Insufficient data"
-    assert rep["listing"]["tried"] == ["NOSUCHCO.NS", "NOSUCHCO.BO"]
+    assert rep["listing"]["tried"] == ["screener:NOSUCHCO", "yahoo:NOSUCHCO.NS", "yahoo:NOSUCHCO.BO",
+                                       "yahoo:NOSUCHCO-SM.NS", "yahoo:NOSUCHCO-SM.BO"]
     assert "Not scored" in rep["narrative"]["summary"][0]
+
+
+def test_yahoo_statements_stand_in_when_screener_is_empty():
+    """SHREEREF in prod: Screener returned nothing, Yahoo had 4-5 years -- the checks must run on Yahoo."""
+    raw = {"yahoo": _yahoo()}
+    log = [{"source": "yahoo", "ok": True, "error": None, "seconds": 0},
+           {"source": "screener_consolidated", "ok": False, "error": None, "seconds": 0}]
+    fin = engine.build_fin("SHREEREF.BO", raw, log, "Defence")
+    assert fin.pnl is not None and fin.pnl.source == "Yahoo Finance"
+    assert fin.pnl.periods == ["Mar 2023", "Mar 2024", "Mar 2025", "Mar 2026"]
+    assert fin.pnl.get("Sales") == [800, 900, 1000, 1400]
+    # Operating profit excludes other income only when Yahoo reports it; here EBITDA stands.
+    assert fin.pnl.get("Operating Profit") == [100, 110, 120, 150]
+    assert fin.bs.get("Reserves") is None  # no Common Stock line -> not invented
+    assert abs(fin.ratios.get("Debtor Days")[-1] - 320 / 1400 * 365) < 1e-9
+    results = engine.run_checks(fin, engine.sector_group(fin))
+    assert results["C11"]["status"] not in (NT, NA)  # cumulative CFO / PAT now computes
+    assert results["C19"]["status"] not in (NT, NA)  # receivables vs revenue growth
+    tested = sum(1 for r in results.values() if r["status"] not in (NT, NA))
+    assert tested > 20
+    assert results["C11"]["source"]["name"] == "Yahoo Finance"
+
+
+def test_yahoo_without_sales_does_not_pose_as_statements():
+    from app.forensics.fin import statements_from_yahoo
+    assert statements_from_yahoo(None, None, None) == (None, None, None, None)

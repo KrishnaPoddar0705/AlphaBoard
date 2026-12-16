@@ -19,6 +19,7 @@ from bs4 import BeautifulSoup
 BASE = "https://www.screener.in"
 USER_AGENT = "Mozilla/5.0 (compatible; AlphaBoard research desk; +https://alphaboard.theunicornlabs.com)"
 PAGE_TTL = 6 * 3600
+EMPTY_TTL = 15 * 60
 
 TABLE_SECTIONS = ["quarters", "profit-loss", "balance-sheet", "cash-flow", "ratios", "shareholding"]
 
@@ -148,6 +149,7 @@ def _fetch(url: str) -> Optional[str]:
                           headers={"User-Agent": USER_AGENT, "Accept": "text/html"}) as client:
             res = client.get(url)
         if res.status_code != 200:
+            print(f"[screener] {url} -> HTTP {res.status_code}")
             return None
         return res.text
     except httpx.HTTPError as e:
@@ -200,5 +202,43 @@ def get_company_basis(code: str, basis: str) -> Optional[Dict[str, Any]]:
         if parsed["tables"].get("profit-loss") or parsed["tables"].get("quarters"):
             parsed["basis"] = basis.capitalize()
             data = parsed
-    _PAGE_CACHE[key] = {"data": data, "expires": time.time() + PAGE_TTL}
+    # A failed fetch (block, timeout, 5xx) is not cached: the next run tries again.
+    # A page that loaded but has no statements is cached briefly, not for PAGE_TTL.
+    if html is not None:
+        _PAGE_CACHE[key] = {"data": data, "expires": time.time() + (PAGE_TTL if data else EMPTY_TTL)}
     return data
+
+
+_SEARCH_CACHE: Dict[str, Dict[str, Any]] = {}
+
+
+def search_codes(query: str) -> List[str]:
+    """Screener's own company search -> page codes ('SHREEREF', '544317', ...), best first.
+
+    Used when a coverage ticker is not Screener's code (a name typed as a ticker, an SME
+    listing, a BSE-only company keyed by scrip code). Failed lookups are not cached.
+    """
+    q = (query or "").strip()
+    if not q:
+        return []
+    hit = _SEARCH_CACHE.get(q.upper())
+    if hit and hit["expires"] > time.time():
+        return hit["data"]
+    try:
+        with httpx.Client(timeout=10.0, follow_redirects=True,
+                          headers={"User-Agent": USER_AGENT, "Accept": "application/json"}) as client:
+            res = client.get(f"{BASE}/api/company/search/", params={"q": q, "v": 3, "fts": 1})
+        if res.status_code != 200:
+            print(f"[screener] search {q!r} -> HTTP {res.status_code}")
+            return []
+        rows = res.json()
+    except (httpx.HTTPError, ValueError) as e:
+        print(f"[screener] search {q!r} failed: {e}")
+        return []
+    codes: List[str] = []
+    for r in rows if isinstance(rows, list) else []:
+        m = re.match(r"^/company/([^/]+)/", str(r.get("url") or ""))
+        if m and m.group(1).upper() not in codes:
+            codes.append(m.group(1).upper())
+    _SEARCH_CACHE[q.upper()] = {"data": codes, "expires": time.time() + PAGE_TTL}
+    return codes

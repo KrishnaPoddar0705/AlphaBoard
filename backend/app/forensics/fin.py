@@ -154,3 +154,108 @@ class Fin:
     @property
     def basis(self) -> Optional[str]:
         return self.pnl.basis if self.pnl else None
+
+
+# ---------------------------------------------------------------------------
+# Screener-shaped statements from Yahoo, for when Screener has nothing
+# ---------------------------------------------------------------------------
+
+YAHOO_BASIS = "Consolidated (Yahoo Finance)"
+
+
+def _ops(a: List[Optional[float]], b: List[Optional[float]], fn) -> List[Optional[float]]:
+    return [None if x is None or y is None else fn(x, y) for x, y in zip(a, b)]
+
+
+def statements_from_yahoo(y_is: Optional[Table], y_bs: Optional[Table], y_cf: Optional[Table]):
+    """(pnl, bs, cf, ratios) Tables with Screener's line names, built from Yahoo's statements.
+
+    Every check reads Screener's labels ('Sales', 'Net Profit', 'Cash from Operating
+    Activity', ...). When Screener returns nothing -- an SME listing it does not carry, or
+    a scrape that failed -- the same checks run on Yahoo's line items instead, mapped
+    here. Only direct mappings and plain arithmetic on reported lines; a line Yahoo does
+    not report stays missing, so its checks stay NOT_TESTABLE. Yahoo carries ~4 years,
+    so multi-year checks have less history than on Screener.
+    """
+    if y_is is None:
+        return None, None, None, None
+    periods = y_is.periods
+    unit, url = y_is.unit, y_is.url
+    divisor = 1e7 if unit == "₹ Cr" else 1e6
+
+    def col(t: Optional[Table], *names: str) -> List[Optional[float]]:
+        if t is None:
+            return [None] * len(periods)
+        s = t.get(*names)
+        if s is None:
+            return [None] * len(periods)
+        return [s[t.periods.index(p)] if p in t.periods else None for p in periods]
+
+    sales = col(y_is, "Total Revenue", "Operating Revenue")
+    other = col(y_is, "Other Non Operating Income Expenses", "Other Income Expense")
+    ebitda = col(y_is, "EBITDA", "Normalized EBITDA")
+    # Screener's Operating Profit excludes other income; Yahoo's EBITDA includes it.
+    op = [e if o is None else (None if e is None else e - o) for e, o in zip(ebitda, other)]
+    pbt = col(y_is, "Pretax Income")
+    tax = col(y_is, "Tax Provision")
+    eps = [None if v is None else v * divisor for v in col(y_is, "Diluted EPS", "Basic EPS")]  # per share, not in Cr
+    pnl_rows = {
+        "Sales": sales,
+        "Expenses": _ops(sales, op, lambda a, b: a - b),
+        "Operating Profit": op,
+        "Other Income": other,
+        "Interest": col(y_is, "Interest Expense", "Interest Expense Non Operating"),
+        "Depreciation": col(y_is, "Reconciled Depreciation", "Depreciation And Amortization In Income Statement"),
+        "Profit before tax": pbt,
+        "Tax %": _ops(tax, pbt, lambda t, p: t / p * 100 if p else None),
+        "Net Profit": col(y_is, "Net Income", "Net Income Common Stockholders"),
+        "EPS in Rs": eps,
+    }
+
+    equity = col(y_bs, "Stockholders Equity", "Common Stock Equity")
+    capital = col(y_bs, "Common Stock", "Capital Stock")
+    bs_rows = {
+        "Equity Capital": capital,
+        "Reserves": _ops(equity, capital, lambda e, c: e - c),
+        "Borrowings": col(y_bs, "Total Debt"),
+        "Fixed Assets": col(y_bs, "Net PPE"),
+        "CWIP": col(y_bs, "Construction In Progress"),
+        "Investments": col(y_bs, "Investments And Advances"),
+        "Total Assets": col(y_bs, "Total Assets"),
+    }
+
+    cfo = col(y_cf, "Operating Cash Flow", "Cash Flow From Continuing Operating Activities")
+    cf_rows = {
+        "Cash from Operating Activity": cfo,
+        "Cash from Investing Activity": col(y_cf, "Investing Cash Flow"),
+        "Cash from Financing Activity": col(y_cf, "Financing Cash Flow"),
+        "Free Cash Flow": col(y_cf, "Free Cash Flow"),
+    }
+
+    recv = col(y_bs, "Accounts Receivable", "Receivables")
+    inv = col(y_bs, "Inventory")
+    pay = col(y_bs, "Accounts Payable", "Payables")
+    cogs = col(y_is, "Cost Of Revenue")
+    cur_liab = col(y_bs, "Current Liabilities")
+    ebit = _ops(pbt, pnl_rows["Interest"], lambda a, b: a + b)
+    cap_emp = _ops(bs_rows["Total Assets"], cur_liab, lambda a, b: a - b)
+    debtor_days = _ops(recv, sales, lambda r, s: r / s * 365 if s else None)
+    inv_days = _ops(inv, cogs, lambda i, c: i / c * 365 if c else None)
+    pay_days = _ops(pay, cogs, lambda p, c: p / c * 365 if c else None)
+    ratio_rows = {
+        "Debtor Days": debtor_days,
+        "Inventory Days": inv_days,
+        "Days Payable": pay_days,
+        "Cash Conversion Cycle": [None if d is None or i is None or p is None else d + i - p
+                                  for d, i, p in zip(debtor_days, inv_days, pay_days)],
+        "ROCE %": _ops(ebit, cap_emp, lambda e, c: e / c * 100 if c > 0 else None),
+    }
+
+    def table(rows: Dict[str, List[Optional[float]]]) -> Optional[Table]:
+        kept = {k: v for k, v in rows.items() if any(x is not None for x in v)}
+        return Table(periods, kept, "Yahoo Finance", YAHOO_BASIS, unit, url) if kept else None
+
+    pnl = table(pnl_rows)
+    if pnl is None or not pnl.has("Sales") or not pnl.has("Net Profit"):
+        return None, None, None, None
+    return pnl, table(bs_rows), table(cf_rows), table(ratio_rows)

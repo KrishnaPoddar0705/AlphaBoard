@@ -22,7 +22,7 @@ from . import checks as C
 from . import models as M
 from . import narrative
 from . import patterns as P
-from .fin import EvidenceItem, Fin, table_from_frame, table_from_screener
+from .fin import EvidenceItem, Fin, Table, statements_from_yahoo, table_from_frame, table_from_screener
 
 ENGINE_VERSION = "forensics-1.1"
 
@@ -75,7 +75,8 @@ def _pull_yahoo(symbol: str):
 def _pull_drishti(kind: str, ids):
     from .. import research_sources as rs
     rs._drishti_status.reason = None
-    fn = {"concall": lambda: rs.drishti_concall(ids, None), "events": lambda: rs.drishti_events(ids),
+    fn = {"results": lambda: rs.drishti_results(ids, None),
+          "concall": lambda: rs.drishti_concall(ids, None), "events": lambda: rs.drishti_events(ids),
           "news": lambda: rs.drishti_news(ids)}[kind]
     data = fn()
     return {"data": data, "reason": getattr(rs._drishti_status, "reason", None)}
@@ -90,6 +91,7 @@ SOURCE_STEPS = [
     ("screener_consolidated", "Screener.in consolidated statements"),
     ("screener_standalone", "Screener.in standalone statements"),
     ("yahoo", "Yahoo Finance line items, profile and prices"),
+    ("drishti_results", "Drishti filed quarterly results"),
     ("drishti_concall", "Drishti concall analysis"),
     ("drishti_events", "Drishti exchange announcements"),
     ("drishti_news", "Drishti news sentiment"),
@@ -159,40 +161,75 @@ class Progress:
             print(f"[forensics] progress emit failed: {e}")
 
 
-def _probe(ids: Dict[str, Any]) -> bool:
-    """Does this listing have statements anywhere? Uses the same cached fetches gather() will."""
-    if ids.get("screener"):
-        for basis in ("consolidated", "standalone"):
-            try:
-                if _pull_screener(ids["screener"], basis):
-                    return True
-            except Exception as e:
-                print(f"[forensics] probe screener {ids['screener']} failed: {e}")
+def _screener_has(code: str) -> bool:
+    for basis in ("consolidated", "standalone"):
+        try:
+            if _pull_screener(code, basis):
+                return True
+        except Exception as e:
+            print(f"[forensics] probe screener {code} {basis} failed: {e}")
+    return False
+
+
+def _yahoo_has(symbol: str) -> bool:
     try:
         from ..market import get_ticker_obj
-        is_ = get_ticker_obj(ids["yahoo"]).income_stmt
+        is_ = get_ticker_obj(symbol).income_stmt
         return is_ is not None and not getattr(is_, "empty", True)
     except Exception:
         return False
 
 
 def resolve_listing(ticker: str, market: Optional[str], company_name: Optional[str],
-                    progress: Optional[Progress] = None) -> Tuple[Dict[str, Any], List[str]]:
-    """Pick the first candidate listing that has statements; else the best guess."""
+                    progress: Optional["Progress"] = None) -> Tuple[Dict[str, Any], List[str]]:
+    """Each source's own key for this company. Screener first (primary statements),
+    then Yahoo (prices, fallback statements). Probe fetches are cached, so gather()
+    reuses them."""
     from . import resolve as R
     tried: List[str] = []
-    first: Optional[Dict[str, Any]] = None
+    note = (lambda m: progress.step("resolve", "running", m)) if progress else (lambda m: None)
+
+    screener_code: Optional[str] = None
+    if not R.is_us(ticker, market):
+        for search in (False, True):
+            for code in R.screener_candidates(ticker, company_name, search):
+                if f"screener:{code}" in tried:
+                    continue
+                tried.append(f"screener:{code}")
+                note(f"Screener: trying {code}")
+                if _screener_has(code):
+                    screener_code = code
+                    break
+            if screener_code:
+                break
+
+    yahoo: Optional[str] = None
+    ys = R.yahoo_candidates(ticker, market)
+    if screener_code and not screener_code.isdigit():
+        ys = list(dict.fromkeys(R.yahoo_candidates(screener_code + ".NS", market) + ys))
     for search in (False, True):
-        for ids in R.candidates(ticker, market, company_name, search=search):
-            if ids["yahoo"] in tried:
+        if search and not R.is_us(ticker, market):
+            for q in dict.fromkeys(filter(None, [company_name, R.clean(ticker)["base"]])):
+                try:
+                    ys += [y for y in R.yahoo_search(q) if y not in ys]
+                except Exception as e:
+                    print(f"[forensics] yahoo search {q!r} failed: {e}")
+        for y in ys:
+            if f"yahoo:{y}" in tried:
                 continue
-            tried.append(ids["yahoo"])
-            first = first or ids
-            if progress:
-                progress.step("resolve", "running", f"Trying {ids['yahoo']}")
-            if _probe(ids):
-                return ids, tried
-    return (first or R._ids(R.clean(ticker)["base"], None) | {"via": "unresolved"}), tried
+            tried.append(f"yahoo:{y}")
+            note(f"Yahoo: trying {y}")
+            if _yahoo_has(y):
+                yahoo = y
+                break
+        if yahoo or screener_code:  # statements found somewhere: no need to search Yahoo by name
+            break
+
+    ids = R.ids_for(yahoo or (ys[0] if ys else R.clean(ticker)["base"]), screener_code, ticker, market)
+    parts = [f"Screener {screener_code}" if screener_code else "Screener: not found",
+             f"Yahoo {yahoo}" if yahoo else "Yahoo: no statements"]
+    ids["via"] = " · ".join(parts) if (screener_code or yahoo) else "unresolved"
+    return ids, tried
 
 
 def gather(ids: Dict[str, Any], progress: Optional[Progress] = None) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
@@ -206,12 +243,13 @@ def gather(ids: Dict[str, Any], progress: Optional[Progress] = None) -> Tuple[Di
     if ids.get("screener"):
         jobs["screener_consolidated"] = lambda: _pull_screener(ids["screener"], "consolidated")
         jobs["screener_standalone"] = lambda: _pull_screener(ids["screener"], "standalone")
-        for kind in ("concall", "events", "news"):
+    if ids.get("symbol") or ids.get("scrip_code"):
+        for kind in ("results", "concall", "events", "news"):
             jobs[f"drishti_{kind}"] = (lambda k: lambda: _pull_drishti(k, ids))(kind)
     if progress:
         for key, _ in SOURCE_STEPS:
             if key not in jobs:
-                progress.step(key, "skipped", "Not an Indian listing")
+                progress.step(key, "skipped", "No listing for this source")
             else:
                 progress.step(key, "running")
         progress.flush(True)
@@ -279,12 +317,17 @@ def build_fin(ticker: str, raw: Dict[str, Any], log: List[Dict[str, Any]], secto
     if info.get("marketCap"):
         fin.market_cap_cr = info["marketCap"] / (1e7 if fin.indian else 1e6)
     fin.prices = y.get("prices")
+    if fin.pnl is None:
+        # Screener had nothing (SME listing it does not carry, or the scrape failed):
+        # run the same checks on Yahoo's line items, mapped to Screener's labels.
+        fin.pnl, fin.bs, fin.cf, y_ratios = statements_from_yahoo(fin.y_is, fin.y_bs, fin.y_cf)
+        fin.ratios = fin.ratios or y_ratios
     y_entry = next((l for l in log if l["source"] == "yahoo"), None)
     if y_entry is not None and y_entry["ok"] and not (fin.y_is or fin.y_bs or fin.y_cf):
         y_entry["ok"] = False
         y_entry["error"] = y_entry.get("error") or f"No statements for {ids['yahoo']}"
 
-    for kind in ("events", "news", "concall"):
+    for kind in ("results", "events", "news", "concall"):
         d = (raw.get(f"drishti_{kind}") or {})
         payload = d.get("data")
         entry = next((l for l in log if l["source"] == f"drishti_{kind}"), None)
@@ -292,6 +335,17 @@ def build_fin(ticker: str, raw: Dict[str, Any], log: List[Dict[str, Any]], secto
             entry["ok"] = False
             entry["error"] = entry.get("error") or d.get("reason") or "No data for this stock"
         if not payload:
+            continue
+        if kind == "results":
+            # Filed quarterly results (year-ago, previous and current quarter). Screener's
+            # 12-quarter table wins when present; otherwise these are the quarters on file.
+            if fin.quarters is None:
+                fin.quarters = quarters_from_drishti(payload)
+            for sec in payload.get("sections") or []:
+                if sec.get("heading") == "Exceptional items":
+                    for b in sec.get("bullets") or []:
+                        fin.evidence.append(EvidenceItem(None, b, None, payload.get("source_url"),
+                                                         "Exchange filing (Drishti results)", "announcement", 1))
             continue
         if kind == "concall":
             fin.concall = payload
@@ -317,6 +371,40 @@ def build_fin(ticker: str, raw: Dict[str, Any], log: List[Dict[str, Any]], secto
     fin.evidence = _dedupe(fin.evidence)
     fin.sources = log
     return fin
+
+
+_DRISHTI_ROWS = {"Revenue": "Sales", "Operating profit (as filed)": "Operating Profit", "Net profit": "Net Profit",
+                 "EPS (\u20b9)": "EPS in Rs"}
+_Q_END = {"Q1": ("Jun", -1), "Q2": ("Sep", -1), "Q3": ("Dec", -1), "Q4": ("Mar", 0)}
+
+
+def _q_to_month(label: str) -> Optional[str]:
+    """'Q4 FY26' -> 'Mar 2026', 'Q1 FY27' -> 'Jun 2026' (April-March fiscal year)."""
+    m = re.match(r"^(Q[1-4])\s*FY(\d{2})$", (label or "").strip(), re.I)
+    if not m:
+        return None
+    month, bump = _Q_END[m.group(1).upper()]
+    return f"{month} {2000 + int(m.group(2)) + bump}"
+
+
+def quarters_from_drishti(payload: Dict[str, Any]) -> Optional[Table]:
+    """Drishti's results table (already in \u20b9 Cr) -> a quarters Table in Screener's labels."""
+    t = payload.get("table") or {}
+    cols = (t.get("columns") or [])[1:4]
+    periods = [_q_to_month(c) for c in cols]
+    if len(periods) != 3 or not all(periods):
+        return None
+    order = sorted(range(3), key=lambda i: (int(periods[i][-4:]), ["Mar", "Jun", "Sep", "Dec"].index(periods[i][:3])))
+    rows: Dict[str, List[Optional[float]]] = {}
+    for r in t.get("rows") or []:
+        name = _DRISHTI_ROWS.get(r[0])
+        if name:
+            vals = [r[1 + i] if isinstance(r[1 + i], (int, float)) else None for i in order]
+            rows[name] = vals
+    if "Sales" not in rows:
+        return None
+    basis = (payload.get("subtitle") or "").split(" \u00b7 ")[0] or None
+    return Table([periods[i] for i in order], rows, "Drishti (exchange filing)", basis, "\u20b9 Cr", payload.get("source_url"))
 
 
 def _abs_url(u: Optional[str]) -> Optional[str]:
@@ -442,7 +530,7 @@ def run(ticker: str, sector_hint: Optional[str] = None, company_hint: Optional[s
     ids, tried = resolve_listing(ticker, market, company_hint, progress)
     resolved_ok = ids.get("via") != "unresolved"
     progress.step("resolve", "done" if resolved_ok else "failed",
-                  f"{ids['yahoo']} ({ids.get('via')})" if resolved_ok else
+                  ids.get("via") if resolved_ok else
                   f"No listing with statements found (tried {', '.join(tried) or ticker})", force=True)
     raw, log = gather(ids, progress)
     progress.step("normalise", "running")
@@ -458,7 +546,8 @@ def run(ticker: str, sector_hint: Optional[str] = None, company_hint: Optional[s
     fin.name = fin.name or company_hint
     group = sector_group(fin)
     progress.step("normalise", "done" if fin.pnl is not None else "failed",
-                  f"{fin.pnl.n} years, {fin.quarters.n if fin.quarters else 0} quarters ({fin.basis or 'unknown basis'})"
+                  f"{fin.pnl.n} years from {fin.pnl.source}, {fin.quarters.n if fin.quarters else 0} quarters"
+                  f"{' from ' + fin.quarters.source if fin.quarters else ''} ({fin.basis or 'unknown basis'})"
                   if fin.pnl is not None else "No annual statements from any source", force=True)
     results = run_checks(fin, group, progress)
     progress.step("patterns", "running")
@@ -518,7 +607,7 @@ def run(ticker: str, sector_hint: Optional[str] = None, company_hint: Optional[s
 
 SOURCE_LABEL = {
     "screener_consolidated": "Screener (consolidated)", "screener_standalone": "Screener (standalone)",
-    "yahoo": "Yahoo Finance", "news": "Yahoo + Google News", "drishti_concall": "Drishti concalls",
+    "yahoo": "Yahoo Finance", "news": "Yahoo + Google News", "drishti_results": "Drishti results", "drishti_concall": "Drishti concalls",
     "drishti_events": "Drishti filings", "drishti_news": "Drishti news",
 }
 
@@ -529,7 +618,9 @@ def _steps(fin: Fin, results, pats, sc, log) -> List[Dict[str, str]]:
     na = sum(1 for r in results.values() if r["status"] == C.NA)
     return [
         {"step": "Collect", "detail": f"Pulled {len(ok)} of {len(log)} sources: {', '.join(ok) or 'none'}."},
-        {"step": "Normalise", "detail": (f"{fin.pnl.n if fin.pnl else 0} years of {fin.basis or 'no'} statements in ₹ Cr; "
+        {"step": "Normalise", "detail": (f"{fin.pnl.n if fin.pnl else 0} years of {fin.basis or 'no'} statements"
+                                         f"{' from ' + fin.pnl.source if fin.pnl else ''} in {fin.pnl.unit if fin.pnl else '₹ Cr'}; "
+                                         f"{fin.quarters.n if fin.quarters else 0} quarters{' from ' + fin.quarters.source if fin.quarters else ''}; "
                                          f"{fin.y_bs.n if fin.y_bs else 0} years of line items; {len(fin.evidence)} filings, concall notes and articles.")},
         {"step": "Calculate", "detail": f"{len(results) - nt - na} checks computed deterministically; {nt} not testable, {na} not applicable."},
         {"step": "Detect anomalies", "detail": "Each metric compared with its own 3/5/10-year history and sector guardrails."},

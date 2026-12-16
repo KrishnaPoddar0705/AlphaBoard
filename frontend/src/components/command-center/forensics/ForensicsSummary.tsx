@@ -104,6 +104,7 @@ const SOURCE_NAME: Record<string, string> = {
   screener_standalone: 'Screener · standalone',
   yahoo: 'Yahoo Finance',
   news: 'Yahoo + Google News',
+  drishti_results: 'Drishti · results',
   drishti_concall: 'Drishti · concall',
   drishti_events: 'Drishti · filings',
   drishti_news: 'Drishti · news',
