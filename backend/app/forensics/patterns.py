@@ -71,6 +71,9 @@ def detect(results: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
+MIN_COVERAGE = 40
+
+
 def score(results: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
     """0-100, higher = more identified risk."""
     cats: Dict[str, Dict[str, Any]] = {}
@@ -107,9 +110,17 @@ def score(results: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
     applicable = [r for r in results.values() if r["status"] != NA]
     testable = [r for r in applicable if r["status"] != NT]
     coverage = round(len(testable) / len(applicable) * 100) if applicable else 0
+    # A score over a sliver of the checklist reads as "clean" when it only means "unknown".
+    # Below MIN_COVERAGE the number is withheld; flags found are still listed.
+    withheld = None
+    if coverage < MIN_COVERAGE:
+        withheld = (f"Not scored: only {len(testable)} of {len(applicable)} applicable checks could be tested "
+                    f"({coverage}%, below the {MIN_COVERAGE}% needed). Missing data is not a pass.")
+        overall, floor_applied = None, False
     return {
         "overall": overall,
-        "band": None if overall is None else "High" if overall >= 55 else "Elevated" if overall >= 35 else "Moderate" if overall >= 20 else "Low",
+        "withheld": withheld,
+        "band": "Insufficient data" if withheld else None if overall is None else "High" if overall >= 55 else "Elevated" if overall >= 35 else "Moderate" if overall >= 20 else "Low",
         "categories": cats,
         "coverage_pct": coverage,
         "tested": len(testable),

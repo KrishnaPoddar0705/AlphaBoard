@@ -25,6 +25,7 @@ Rules:
 - Never state or imply fraud. Say what the evidence shows and what must be verified. Keyword-screened items mean a source MENTIONS a topic.
 - Connect related flags (e.g. receivables + cash conversion) -- that is the point of the report.
 - Say plainly where coverage is thin (NOT_TESTABLE checks) and what that leaves unknown.
+- If score.withheld is set, the screen is incomplete: open by saying so and why, never call the company low risk or clean, and keep it to 2 short paragraphs. GREEN keyword screens only mean no adverse mention was found.
 - Plain, precise professional English. No markdown, no bullet characters inside strings."""
 
 
@@ -32,7 +33,8 @@ def _compact(report: Dict[str, Any], results: Dict[str, Dict[str, Any]]) -> str:
     flagged = [r for r in results.values() if r["status"] in ("AMBER", "RED", "CRITICAL")]
     payload = {
         "company": report["company"], "period": report["period"],
-        "score": {k: report["score"][k] for k in ("overall", "band", "coverage_pct", "tested", "applicable")},
+        "score": {k: report["score"][k] for k in ("overall", "band", "withheld", "coverage_pct", "tested", "applicable")},
+        "listing": report.get("listing"), "sources": report.get("sources"),
         "counts": report["counts"],
         "top_flags": report["top_flags"],
         "flagged_checks": [{"id": r["id"], "name": r["name"], "status": r["status"], "value": r["value"],
@@ -52,6 +54,15 @@ def _fallback(report: Dict[str, Any], results: Dict[str, Dict[str, Any]]) -> Dic
     c, sc = report["counts"], report["score"]
     name = report["company"]["name"] or report["company"]["ticker"]
     top = [results[i] for i in report["top_flags"]]
+    if sc.get("withheld"):
+        failed = [s["source"] for s in report.get("sources") or [] if not s.get("ok")]
+        return {
+            "summary": [f"{name}: {sc['withheld']}",
+                        "Sources that returned nothing: " + (", ".join(failed) or "none") + ". "
+                        "The checks that did run are listed below; re-run once statements are available."],
+            "flags": {i: {"why": results[i]["explanation"], "investigate": ""} for i in report["top_flags"]},
+            "questions": [], "growth_reasoning": None, "generated_by": "engine",
+        }
     paras = [
         f"{name}: forensic risk {sc['overall'] if sc['overall'] is not None else 'not scored'}/100 ({sc['band'] or 'n/a'}), "
         f"from {sc['tested']} of {sc['applicable']} applicable checks ({sc['coverage_pct']}% coverage). "
@@ -74,7 +85,8 @@ def _fallback(report: Dict[str, Any], results: Dict[str, Dict[str, Any]]) -> Dic
 
 def write(report: Dict[str, Any], results: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
     key = os.getenv("OPENROUTER_API_KEY")
-    if not key:
+    if not key or report["score"].get("withheld"):
+        # A withheld score has nothing for a CA to interpret; the engine text says what is missing.
         return _fallback(report, results)
     try:
         from ..llm import make_openai_client, trace

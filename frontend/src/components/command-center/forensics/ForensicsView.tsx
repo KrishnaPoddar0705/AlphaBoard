@@ -1,13 +1,14 @@
 import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Loader2, ScanSearch } from 'lucide-react'
+import { ArrowLeft, ScanSearch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useCoverageBoard } from '@/hooks/commandCenter/useCoverage'
-import { useForensicReport, useForensicRows, useRunForensics } from '@/hooks/commandCenter/useForensics'
+import { useForensicProgress, useForensicReport, useForensicRows, useRunForensics } from '@/hooks/commandCenter/useForensics'
 import { isStale, type ForensicRow } from '@/lib/commandCenter/forensics'
 import type { CoverageBoardRow } from '@/lib/commandCenter/types'
 import ForensicsReport from './ForensicsReport'
-import { fmtDate, scoreColor } from './forensicsFormat'
+import ForensicsProgress from './ForensicsProgress'
+import ForensicsRail from './ForensicsRail'
 
 /**
  * Command Center > Forensics. Every tracked stock is listed with its report -- empty
@@ -40,16 +41,9 @@ export default function ForensicsView() {
   if (stocks.length === 0) return <Notice>No tracked stocks yet. Add stocks under Coverage and they appear here with an empty report.</Notice>
 
   return (
-    <div className="grid gap-4 md:grid-cols-[280px_minmax(0,1fr)]">
+    <div className="grid gap-4 md:grid-cols-[290px_minmax(0,1fr)]">
       <aside className={`${selected ? 'hidden md:block' : ''} min-w-0`}>
-        <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#6F6A60]">
-          {stocks.length} tracked · {rows.data?.rows.filter((r) => r.status === 'ready').length ?? 0} reports
-        </p>
-        <ul className="overflow-hidden rounded-md border border-[#1C1B17] bg-[#FBF7ED] md:sticky md:top-4 md:max-h-[calc(100dvh-9rem)] md:overflow-y-auto">
-          {stocks.map((s) => (
-            <StockRow key={s.id} stock={s} row={byCoverage.get(s.id)} active={s.ticker === selectedTicker} onSelect={() => select(s.ticker)} />
-          ))}
-        </ul>
+        <ForensicsRail stocks={stocks} byCoverage={byCoverage} selectedTicker={selectedTicker} onSelect={select} />
       </aside>
 
       <main className={`${selected ? '' : 'hidden md:block'} min-w-0`}>
@@ -68,36 +62,11 @@ export default function ForensicsView() {
   )
 }
 
-function StockRow({ stock, row, active, onSelect }: { stock: CoverageBoardRow; row?: ForensicRow; active: boolean; onSelect: () => void }) {
-  const running = row?.status === 'running' && !isStale(row)
-  const flags = row?.counts ? (row.counts.CRITICAL ?? 0) + (row.counts.RED ?? 0) : 0
-  return (
-    <li className="border-b border-[#E3DDCF] last:border-0">
-      <button type="button" onClick={onSelect}
-        className={`flex w-full items-center gap-2 px-3 py-2 text-left ${active ? 'bg-[#1C1B17] text-[#F1EEE0]' : 'hover:bg-[#F7F2E6]'}`}>
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-mono text-[12px] font-semibold">{stock.ticker.replace(/\.(NS|BO)$/, '')}</p>
-          <p className={`truncate text-[11px] ${active ? 'text-[#C9C1AF]' : 'text-[#6F6A60]'}`}>{stock.company_name ?? stock.sector ?? ''}</p>
-        </div>
-        {running ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        ) : row?.status === 'ready' ? (
-          <div className="text-right font-mono">
-            <p className="text-[13px] font-semibold tabular-nums" style={{ color: active ? '#F1EEE0' : scoreColor(row.risk_score) }}>{row.risk_score ?? '—'}</p>
-            <p className={`text-[9px] ${active ? 'text-[#C9C1AF]' : 'text-[#8B857A]'}`}>{flags} red</p>
-          </div>
-        ) : (
-          <span className={`font-mono text-[10px] ${active ? 'text-[#C9C1AF]' : 'text-[#A39D90]'}`}>{row?.status === 'failed' || (row && isStale(row)) ? 'failed' : 'not run'}</span>
-        )}
-      </button>
-    </li>
-  )
-}
-
 function StockPanel({ stock, row }: { stock: CoverageBoardRow; row?: ForensicRow }) {
   const run = useRunForensics()
   const report = useForensicReport(stock.id, row?.status === 'ready' ? row.finished_at : null)
   const running = (row?.status === 'running' && !isStale(row)) || run.isPending
+  const progress = useForensicProgress(stock.id, running)
   const start = () => run.mutate(stock.id)
   const error = run.error?.message
 
@@ -114,14 +83,7 @@ function StockPanel({ stock, row }: { stock: CoverageBoardRow; row?: ForensicRow
       </h2>
 
       {running ? (
-        <div className="mt-4 flex items-start gap-3 font-mono text-[12px] text-[#3F3C35]">
-          <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
-          <div>
-            <p className="font-semibold text-[#1C1B17]">Running the engine{row?.started_at ? ` · started ${fmtDate(row.started_at, true)}` : ''}</p>
-            <p>Pulling statements, filings, concall notes and news; computing 90 checks; correlating patterns; writing the summary. Usually under a minute. You can leave this page.</p>
-          </div>
-        </div>
-      ) : (
+        <ForensicsProgress progress={progress.data} name={stock.company_name ?? stock.ticker} />      ) : (
         <>
           {(row?.status === 'failed' || (row && isStale(row))) && (
             <p className="mt-3 font-mono text-[12px] text-[#B23B2A]">{row.error ?? 'The last run did not finish.'} Run it again.</p>

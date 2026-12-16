@@ -39,10 +39,16 @@ export default function ForensicsSummary({ report }: { report: ForensicReport })
       </div>
 
       <p className="font-mono text-[11px] text-[#6F6A60]">
-        {co.group_label} · {period.basis ?? 'No'} statements to {period.latest_annual ?? '—'} ({period.years_of_history}y annual,{' '}
-        {period.quarters_of_history} quarters) · latest quarter {period.latest_quarter ?? '—'} · data retrieved {fmtDate(report.retrieved_at, true)}
+        {co.group_label}
+        {report.listing ? ` · listing ${report.listing.yahoo}` : ''} ·{' '}
+        {period.years_of_history > 0
+          ? <>{period.basis ?? ''} statements to {period.latest_annual ?? '—'} ({period.years_of_history}y annual, {period.quarters_of_history} quarters) · latest quarter {period.latest_quarter ?? '—'}</>
+          : 'no annual statements retrieved'}
+        {' '}· data retrieved {fmtDate(report.retrieved_at, true)}
         {co.market_cap_cr ? ` · mkt cap ${co.market_cap_cr.toLocaleString('en-IN')} ${co.currency_unit}` : ''}
       </p>
+
+      {score.withheld && <Withheld report={report} />}
 
       <Section code="MAP" title="Where the risk sits">
         <div className="fx-map grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-6">
@@ -101,4 +107,18 @@ const SOURCE_NAME: Record<string, string> = {
   drishti_concall: 'Drishti · concall',
   drishti_events: 'Drishti · filings',
   drishti_news: 'Drishti · news',
+}
+
+/** A score withheld for thin coverage: say so first, and show which sources came back empty. */
+function Withheld({ report }: { report: ForensicReport }) {
+  const failed = report.sources.filter((s) => !s.ok)
+  return (
+    <div className="rounded-md border border-dashed border-[#C0841A] bg-[#C0841A0F] px-4 py-3 font-mono text-[11.5px] leading-relaxed text-[#3F3C35]">
+      <p className="font-semibold text-[#8A5A0E]">{report.score.withheld}</p>
+      {failed.length > 0 && (
+        <p className="mt-1">Returned nothing: {failed.map((s) => `${SOURCE_NAME[s.source] ?? s.source}${s.error ? ` (${s.error})` : ''}`).join(' · ')}</p>
+      )}
+      {report.listing && report.listing.tried.length > 1 && <p className="mt-1">Listings tried: {report.listing.tried.join(', ')}</p>}
+    </div>
+  )
 }

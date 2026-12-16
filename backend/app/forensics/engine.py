@@ -11,6 +11,7 @@ Sources, pulled in parallel, each recorded in the report with what it returned:
     News         Yahoo Finance + Google News RSS (news.aggregate_news)
 """
 import re
+import threading
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
@@ -23,7 +24,7 @@ from . import narrative
 from . import patterns as P
 from .fin import EvidenceItem, Fin, table_from_frame, table_from_screener
 
-ENGINE_VERSION = "forensics-1.0"
+ENGINE_VERSION = "forensics-1.1"
 
 ESTABLISHED_PRESS = re.compile(
     r"reuters|bloomberg|economic ?times|economictimes|livemint|\bmint\b|business ?standard|business-standard|"
@@ -85,20 +86,146 @@ def _pull_news(symbol: str):
     return aggregate_news(symbol, limit=30)
 
 
-def gather(ticker: str) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
-    from ..research_sources import normalize_ticker
-    ids = normalize_ticker(ticker)
+SOURCE_STEPS = [
+    ("screener_consolidated", "Screener.in consolidated statements"),
+    ("screener_standalone", "Screener.in standalone statements"),
+    ("yahoo", "Yahoo Finance line items, profile and prices"),
+    ("drishti_concall", "Drishti concall analysis"),
+    ("drishti_events", "Drishti exchange announcements"),
+    ("drishti_news", "Drishti news sentiment"),
+    ("news", "Yahoo Finance + Google News"),
+]
+
+
+class Progress:
+    """Live state of one run, pushed to the report row so the UI can tick each step.
+
+    emit() gets the whole state; calls are throttled so a run makes ~20 writes, but a
+    step's start and finish are never both swallowed (force=True on finishes that matter).
+    """
+
+    def __init__(self, emit: Optional[Callable[[Dict[str, Any]], None]] = None):
+        self.emit = emit
+        self.lock = threading.Lock()
+        self.last = 0.0
+        self.steps: List[Dict[str, Any]] = (
+            [{"key": "resolve", "group": "data", "label": "Identify the listing (NSE / BSE symbol)", "status": "pending"}]
+            + [{"key": k, "group": "data", "label": l, "status": "pending"} for k, l in SOURCE_STEPS]
+            + [{"key": "normalise", "group": "data", "label": "Normalise statements to one basis and period", "status": "pending"}]
+            + [{"key": "patterns", "group": "finish", "label": "Correlate flags into patterns A-G", "status": "pending"},
+               {"key": "models", "group": "finish", "label": "Beneish, Altman Z'', Piotroski, DuPont", "status": "pending"},
+               {"key": "score", "group": "finish", "label": "Score 0-100 from tested checks", "status": "pending"},
+               {"key": "narrative", "group": "finish", "label": "CA-style write-up of the computed results", "status": "pending"}])
+        self.checks = [{"id": c.id, "category": c.category, "name": c.name, "status": "pending"} for c in C.REGISTRY]
+
+    def step(self, key: str, status: str, detail: Optional[str] = None, force: bool = False) -> None:
+        with self.lock:
+            for s in self.steps:
+                if s["key"] == key:
+                    s["status"] = status
+                    if detail is not None:
+                        s["detail"] = detail
+        self.flush(force)
+
+    def checks_running(self, category: str) -> None:
+        with self.lock:
+            for c in self.checks:
+                if c["category"] == category and c["status"] == "pending":
+                    c["status"] = "running"
+        self.flush(True)
+
+    def checks_done(self, results: Dict[str, Dict[str, Any]], category: str) -> None:
+        with self.lock:
+            for c in self.checks:
+                if c["category"] == category and c["id"] in results:
+                    c["status"] = results[c["id"]]["status"]
+        self.flush(True)
+
+    def snapshot(self) -> Dict[str, Any]:
+        with self.lock:
+            return {"steps": [dict(s) for s in self.steps], "checks": [dict(c) for c in self.checks],
+                    "categories": [{"key": k, "label": l} for k, l in C.CATEGORIES]}
+
+    def flush(self, force: bool = False) -> None:
+        if not self.emit:
+            return
+        now = time.time()
+        if not force and now - self.last < 0.6:
+            return
+        self.last = now
+        try:
+            self.emit(self.snapshot())
+        except Exception as e:  # progress is cosmetic; never fail a run on it
+            print(f"[forensics] progress emit failed: {e}")
+
+
+def _probe(ids: Dict[str, Any]) -> bool:
+    """Does this listing have statements anywhere? Uses the same cached fetches gather() will."""
+    if ids.get("screener"):
+        for basis in ("consolidated", "standalone"):
+            try:
+                if _pull_screener(ids["screener"], basis):
+                    return True
+            except Exception as e:
+                print(f"[forensics] probe screener {ids['screener']} failed: {e}")
+    try:
+        from ..market import get_ticker_obj
+        is_ = get_ticker_obj(ids["yahoo"]).income_stmt
+        return is_ is not None and not getattr(is_, "empty", True)
+    except Exception:
+        return False
+
+
+def resolve_listing(ticker: str, market: Optional[str], company_name: Optional[str],
+                    progress: Optional[Progress] = None) -> Tuple[Dict[str, Any], List[str]]:
+    """Pick the first candidate listing that has statements; else the best guess."""
+    from . import resolve as R
+    tried: List[str] = []
+    first: Optional[Dict[str, Any]] = None
+    for search in (False, True):
+        for ids in R.candidates(ticker, market, company_name, search=search):
+            if ids["yahoo"] in tried:
+                continue
+            tried.append(ids["yahoo"])
+            first = first or ids
+            if progress:
+                progress.step("resolve", "running", f"Trying {ids['yahoo']}")
+            if _probe(ids):
+                return ids, tried
+    return (first or R._ids(R.clean(ticker)["base"], None) | {"via": "unresolved"}), tried
+
+
+def gather(ids: Dict[str, Any], progress: Optional[Progress] = None) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    if isinstance(ids, str):  # a bare ticker (tests, scripts)
+        from . import resolve as R
+        ids = R.candidates(ids, None, None, search=False)[0]
     jobs: Dict[str, Callable[[], Any]] = {
         "yahoo": lambda: _pull_yahoo(ids["yahoo"]),
         "news": lambda: _pull_news(ids["yahoo"]),
     }
-    if ids["screener"]:
+    if ids.get("screener"):
         jobs["screener_consolidated"] = lambda: _pull_screener(ids["screener"], "consolidated")
         jobs["screener_standalone"] = lambda: _pull_screener(ids["screener"], "standalone")
         for kind in ("concall", "events", "news"):
             jobs[f"drishti_{kind}"] = (lambda k: lambda: _pull_drishti(k, ids))(kind)
+    if progress:
+        for key, _ in SOURCE_STEPS:
+            if key not in jobs:
+                progress.step(key, "skipped", "Not an Indian listing")
+            else:
+                progress.step(key, "running")
+        progress.flush(True)
+
+    def one(kv):
+        out = _timed(kv[0], kv[1])
+        if progress:
+            name, val, err, sec = out
+            ok = val is not None and err is None
+            progress.step(name, "done" if ok else "failed", err or (None if ok else "Nothing returned"), force=True)
+        return out
+
     with ThreadPoolExecutor(max_workers=len(jobs), thread_name_prefix="forensics-src") as pool:
-        results = list(pool.map(lambda kv: _timed(kv[0], kv[1]), jobs.items()))
+        results = list(pool.map(one, jobs.items()))
     raw = {name: out for name, out, _, _ in results}
     log = [{"source": name, "ok": out is not None and err is None, "error": err, "seconds": round(sec, 1)}
            for name, out, err, sec in results]
@@ -109,9 +236,11 @@ def gather(ticker: str) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
 # Layer 2 -- normalisation into Fin
 # ---------------------------------------------------------------------------
 
-def build_fin(ticker: str, raw: Dict[str, Any], log: List[Dict[str, Any]], sector_hint: Optional[str]) -> Fin:
-    from ..research_sources import normalize_ticker
-    ids = normalize_ticker(ticker)
+def build_fin(ticker: str, raw: Dict[str, Any], log: List[Dict[str, Any]], sector_hint: Optional[str],
+              ids: Optional[Dict[str, Any]] = None) -> Fin:
+    if ids is None:
+        from . import resolve as R
+        ids = R.candidates(ticker, None, None, search=False)[0]
     fin = Fin(ticker=ticker.upper(), indian=bool(ids["indian"]))
     cons, stand = raw.get("screener_consolidated"), raw.get("screener_standalone")
     primary = cons or stand
@@ -150,6 +279,10 @@ def build_fin(ticker: str, raw: Dict[str, Any], log: List[Dict[str, Any]], secto
     if info.get("marketCap"):
         fin.market_cap_cr = info["marketCap"] / (1e7 if fin.indian else 1e6)
     fin.prices = y.get("prices")
+    y_entry = next((l for l in log if l["source"] == "yahoo"), None)
+    if y_entry is not None and y_entry["ok"] and not (fin.y_is or fin.y_bs or fin.y_cf):
+        y_entry["ok"] = False
+        y_entry["error"] = y_entry.get("error") or f"No statements for {ids['yahoo']}"
 
     for kind in ("events", "news", "concall"):
         d = (raw.get(f"drishti_{kind}") or {})
@@ -226,24 +359,37 @@ def sector_group(fin: Fin) -> str:
 # Layers 3-7
 # ---------------------------------------------------------------------------
 
-def run_checks(fin: Fin, group: str) -> Dict[str, Dict[str, Any]]:
+def run_checks(fin: Fin, group: str, progress: Optional[Progress] = None) -> Dict[str, Dict[str, Any]]:
     ctx = C.Ctx(fin, group)
     results: Dict[str, Dict[str, Any]] = {}
-    for chk in C.REGISTRY:
-        base = {"id": chk.id, "category": chk.category, "name": chk.name, "formula": chk.formula}
-        if (chk.not_for and group in chk.not_for) or (chk.only_for and group not in chk.only_for):
-            results[chk.id] = {**base, **C.res(C.NA, explanation=f"Not meaningful for a {_GROUP_LABEL[group]} business model.")}
-            continue
-        if fin.pnl is None and chk.id not in _NO_STATEMENTS_OK:
-            out = C.not_testable("No financial statements could be retrieved for this company.", "Annual financial statements")
-        else:
-            try:
-                out = chk.fn(ctx)
-            except Exception as e:
-                print(f"[forensics] {chk.id} crashed: {e}\n{traceback.format_exc()}")
-                out = C.not_testable(f"The calculation failed on this company's data ({type(e).__name__}).", "Clean statement data")
-        results[chk.id] = {**base, **out}
+    order = [k for k, _ in C.CATEGORIES]
+    for cat in order:
+        if progress:
+            progress.checks_running(cat)
+        for chk in (c for c in C.REGISTRY if c.category == cat):
+            _run_one(chk, ctx, fin, group, results)
+        if progress:
+            progress.checks_done(results, cat)
+    for chk in C.REGISTRY:  # any category not in CATEGORIES (defensive)
+        if chk.id not in results:
+            _run_one(chk, ctx, fin, group, results)
     return results
+
+
+def _run_one(chk, ctx, fin: Fin, group: str, results: Dict[str, Dict[str, Any]]) -> None:
+    base = {"id": chk.id, "category": chk.category, "name": chk.name, "formula": chk.formula}
+    if (chk.not_for and group in chk.not_for) or (chk.only_for and group not in chk.only_for):
+        results[chk.id] = {**base, **C.res(C.NA, explanation=f"Not meaningful for a {_GROUP_LABEL[group]} business model.")}
+        return
+    if fin.pnl is None and chk.id not in _NO_STATEMENTS_OK:
+        out = C.not_testable("No financial statements could be retrieved for this company.", "Annual financial statements")
+    else:
+        try:
+            out = chk.fn(ctx)
+        except Exception as e:
+            print(f"[forensics] {chk.id} crashed: {e}\n{traceback.format_exc()}")
+            out = C.not_testable(f"The calculation failed on this company's data ({type(e).__name__}).", "Clean statement data")
+    results[chk.id] = {**base, **out}
 
 
 _NO_STATEMENTS_OK = {"C09", "C34", "C35", "C57", "C59", "C60", "C64", "C65", "C67", "C70", "C73", "C75", "C77", "C78",
@@ -288,18 +434,44 @@ def growth_view(results: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
     return {"label": label, "basis": [{"id": r["id"], "name": r["name"], "status": r["status"], "value": r["value"]} for r in rows]}
 
 
-def run(ticker: str, sector_hint: Optional[str] = None, company_hint: Optional[str] = None) -> Dict[str, Any]:
+def run(ticker: str, sector_hint: Optional[str] = None, company_hint: Optional[str] = None,
+        market: Optional[str] = None, on_progress: Optional[Callable[[Dict[str, Any]], None]] = None) -> Dict[str, Any]:
     started = datetime.now(timezone.utc)
-    raw, log = gather(ticker)
-    fin = build_fin(ticker, raw, log, sector_hint)
+    progress = Progress(on_progress)
+    progress.step("resolve", "running", force=True)
+    ids, tried = resolve_listing(ticker, market, company_hint, progress)
+    resolved_ok = ids.get("via") != "unresolved"
+    progress.step("resolve", "done" if resolved_ok else "failed",
+                  f"{ids['yahoo']} ({ids.get('via')})" if resolved_ok else
+                  f"No listing with statements found (tried {', '.join(tried) or ticker})", force=True)
+    raw, log = gather(ids, progress)
+    progress.step("normalise", "running")
+    fin = build_fin(ticker, raw, log, sector_hint, ids)
+    # Settle every source step from the final log (build_fin can demote an empty Yahoo pull).
+    by_source = {l["source"]: l for l in log}
+    for key, _ in SOURCE_STEPS:
+        l = by_source.get(key)
+        if l is None:
+            progress.step(key, "skipped", "Not pulled for this listing")
+        else:
+            progress.step(key, "done" if l["ok"] else "failed", l.get("error") or f"{l['seconds']}s")
     fin.name = fin.name or company_hint
     group = sector_group(fin)
-    results = run_checks(fin, group)
+    progress.step("normalise", "done" if fin.pnl is not None else "failed",
+                  f"{fin.pnl.n} years, {fin.quarters.n if fin.quarters else 0} quarters ({fin.basis or 'unknown basis'})"
+                  if fin.pnl is not None else "No annual statements from any source", force=True)
+    results = run_checks(fin, group, progress)
+    progress.step("patterns", "running")
     pats = P.detect(results)
+    progress.step("patterns", "done", f"{len(pats)} pattern(s) triggered")
+    progress.step("score", "running")
     sc = P.score(results)
+    progress.step("score", "done", sc["withheld"] or f"{sc['overall']} / 100 ({sc['band']})", force=True)
     top = rank_flags(results, pats)
     ctx = C.Ctx(fin, group)
+    progress.step("models", "running")
     models = M.all_models(ctx)
+    progress.step("models", "done")
     growth = growth_view(results)
     counts = {s: sum(1 for r in results.values() if r["status"] == s) for s in (C.CRITICAL, C.RED, C.AMBER, C.GREEN, C.NT, C.NA)}
 
@@ -328,6 +500,7 @@ def run(ticker: str, sector_hint: Optional[str] = None, company_hint: Optional[s
         "growth": growth,
         "timeline": timeline,
         "sources": log,
+        "listing": {"yahoo": ids["yahoo"], "screener": ids.get("screener"), "via": ids.get("via"), "tried": tried},
         "documents": {"annual_reports": [{**d, "url": _abs_url(d.get("url"))} for d in fin.annual_reports[:5]],
                       "credit_ratings": fin.credit_ratings[:5]},
         "evidence_screened": len(fin.evidence),
@@ -336,7 +509,9 @@ def run(ticker: str, sector_hint: Optional[str] = None, company_hint: Optional[s
                        "finding of fraud. Flags mark what to investigate; keyword-screened items mean a source mentions a topic, "
                        "not that it happened."),
     }
+    progress.step("narrative", "running", force=True)
     report["narrative"] = narrative.write(report, results)
+    progress.step("narrative", "done", force=True)
     report["duration_s"] = round((datetime.now(timezone.utc) - started).total_seconds(), 1)
     return report
 
