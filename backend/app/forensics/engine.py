@@ -24,7 +24,7 @@ from . import narrative
 from . import patterns as P
 from .fin import EvidenceItem, Fin, Table, statements_from_yahoo, table_from_frame, table_from_screener
 
-ENGINE_VERSION = "forensics-1.1"
+ENGINE_VERSION = "forensics-1.2"
 
 ESTABLISHED_PRESS = re.compile(
     r"reuters|bloomberg|economic ?times|economictimes|livemint|\bmint\b|business ?standard|business-standard|"
@@ -77,7 +77,7 @@ def _pull_drishti(kind: str, ids):
     rs._drishti_status.reason = None
     fn = {"results": lambda: rs.drishti_results(ids, None),
           "concall": lambda: rs.drishti_concall(ids, None), "events": lambda: rs.drishti_events(ids),
-          "news": lambda: rs.drishti_news(ids)}[kind]
+          "news": lambda: rs.drishti_news(ids), "guidance": lambda: rs.drishti_guidance_history(ids)}[kind]
     data = fn()
     return {"data": data, "reason": getattr(rs._drishti_status, "reason", None)}
 
@@ -93,9 +93,11 @@ SOURCE_STEPS = [
     ("yahoo", "Yahoo Finance line items, profile and prices"),
     ("drishti_results", "Drishti filed quarterly results"),
     ("drishti_concall", "Drishti concall analysis"),
+    ("drishti_guidance", "Drishti guidance history (recent concalls)"),
     ("drishti_events", "Drishti exchange announcements"),
     ("drishti_news", "Drishti news sentiment"),
     ("news", "Yahoo Finance + Google News"),
+    ("annual_report", "Annual report: auditor's report, CARO & IFC annexures, notes, governance report"),
 ]
 
 
@@ -277,10 +279,12 @@ def gather(ids: Dict[str, Any], progress: Optional[Progress] = None) -> Tuple[Di
         jobs["screener_consolidated"] = lambda: _pull_screener(ids["screener"], "consolidated")
         jobs["screener_standalone"] = lambda: _pull_screener(ids["screener"], "standalone")
     if ids.get("symbol") or ids.get("scrip_code"):
-        for kind in ("results", "concall", "events", "news"):
+        for kind in ("results", "concall", "events", "news", "guidance"):
             jobs[f"drishti_{kind}"] = (lambda k: lambda: _pull_drishti(k, ids))(kind)
     if progress:
         for key, _ in SOURCE_STEPS:
+            if key in LATE_STEPS:
+                continue
             if key not in jobs:
                 progress.step(key, "skipped", "No listing for this source")
             else:
@@ -360,7 +364,7 @@ def build_fin(ticker: str, raw: Dict[str, Any], log: List[Dict[str, Any]], secto
         y_entry["ok"] = False
         y_entry["error"] = y_entry.get("error") or f"No statements for {ids['yahoo']}"
 
-    for kind in ("results", "events", "news", "concall"):
+    for kind in ("results", "events", "news", "concall", "guidance"):
         d = (raw.get(f"drishti_{kind}") or {})
         payload = d.get("data")
         entry = next((l for l in log if l["source"] == f"drishti_{kind}"), None)
@@ -379,6 +383,9 @@ def build_fin(ticker: str, raw: Dict[str, Any], log: List[Dict[str, Any]], secto
                     for b in sec.get("bullets") or []:
                         fin.evidence.append(EvidenceItem(None, b, None, payload.get("source_url"),
                                                          "Exchange filing (Drishti results)", "announcement", 1))
+            continue
+        if kind == "guidance":
+            fin.guidance_history = payload
             continue
         if kind == "concall":
             fin.concall = payload
@@ -438,6 +445,80 @@ def quarters_from_drishti(payload: Dict[str, Any]) -> Optional[Table]:
         return None
     basis = (payload.get("subtitle") or "").split(" \u00b7 ")[0] or None
     return Table([periods[i] for i in order], rows, "Drishti (exchange filing)", basis, "\u20b9 Cr", payload.get("source_url"))
+
+
+LATE_STEPS = {"annual_report"}   # sources that need another source's output (Screener's document list)
+
+# Which checks each part of the annual report feeds -- for the "missing sources" list.
+AR_SECTION_CHECKS = {
+    "auditor": ["C60", "C63"], "kam": ["C63"], "caro": ["C61", "C71"], "ifc": ["C62"], "governance": ["C56"],
+    "ageing": ["C21"], "inventory": ["C26"], "rpt": ["C51", "C52"], "pnl": ["C36", "C39"], "segment": ["C23"],
+}
+AR_SECTION_LABEL = {
+    "auditor": "Independent auditor's report", "kam": "Key audit matters", "caro": "CARO 2020 annexure",
+    "ifc": "Internal financial controls annexure", "governance": "Corporate governance report",
+    "ageing": "Trade receivables ageing schedule", "inventory": "Inventories note (write-downs)",
+    "rpt": "Related party note (Ind AS 24)", "pnl": "Statement of profit and loss (cost lines)",
+    "segment": "Segment note (major customers)",
+}
+
+
+def read_annual_report(fin: Fin, log: List[Dict[str, Any]], progress: Optional[Progress] = None) -> None:
+    """Download the latest annual report and parse its auditor's report, annexures, notes and
+    governance report into fin.annual. Logged like any other source."""
+    from . import annual_report as AR
+    t0 = time.time()
+    note = (lambda m: progress.step("annual_report", "running", m, force=True)) if progress else (lambda m: None)
+    note("Looking for the latest annual report")
+    try:
+        reports = [{**d, "url": _abs_url(d.get("url"))} for d in fin.annual_reports]
+        ar = AR.analyse(reports, note)
+    except Exception as e:
+        print(f"[forensics] annual report failed: {e}\n{traceback.format_exc()}")
+        ar = AR.AnnualReport("", "", error=f"reading failed ({type(e).__name__})")
+    parsed: Dict[str, Any] = {}
+    if not ar.error:
+        parsed = AR.parse_all(ar)
+    found = {k: {"page": v.page, "url": f"{ar.url}#page={v.page}"} for k, v in ar.sections.items()}
+    fin.annual = {**parsed, "meta": {"title": ar.title or None, "url": ar.url or None, "pages_read": ar.pages_read,
+                                     "pages_total": ar.pages_total, "error": ar.error, "sections": found,
+                                     "missing": [] if ar.error else ar.missing()}}
+    ok = not ar.error and bool(ar.sections)
+    detail = (f"{ar.title}: {len(ar.sections)} of {len(AR.SECTIONS)} sections found "
+              f"({ar.pages_read} of {ar.pages_total} pages read)" if ok else
+              ar.error or "No auditor's report, annexures or notes recognised in the PDF")
+    log.append({"source": "annual_report", "ok": ok, "error": None if ok else detail,
+                "seconds": round(time.time() - t0, 1), "detail": detail if ok else None})
+    if ok:
+        fin.evidence.append(EvidenceItem(None, f"{ar.title} (annual report)", None, ar.url, "Company annual report", "annual_report", 1))
+
+
+def data_gaps(fin: Fin, log: List[Dict[str, Any]], results: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Every source that failed or a document section that was not found, with the checks it
+    left untestable. Shown on every report, not only when the score is withheld."""
+    nt = {k for k, r in results.items() if r["status"] == C.NT}
+    gaps: List[Dict[str, Any]] = []
+    for l in log:
+        if l["ok"] or l["source"] == "annual_report":
+            continue
+        gaps.append({"source": l["source"], "label": SOURCE_LABEL.get(l["source"], l["source"]),
+                     "reason": l.get("error") or "Nothing returned", "checks": []})
+    meta = (fin.annual or {}).get("meta") or {}
+    if meta.get("error") or not meta.get("sections"):
+        gaps.append({"source": "annual_report", "label": "Annual report",
+                     "reason": meta.get("error") or "No sections recognised in the PDF",
+                     "checks": sorted({c for cs in AR_SECTION_CHECKS.values() for c in cs} & nt)})
+    else:
+        for sec in meta.get("missing") or []:
+            gaps.append({"source": f"annual_report:{sec}", "label": AR_SECTION_LABEL.get(sec, sec),
+                         "reason": f"Not found in {meta.get('title') or 'the annual report'}",
+                         "checks": sorted(set(AR_SECTION_CHECKS.get(sec, [])) & nt)})
+    # Checks the parsed report still could not test (section found but unreadable)
+    for k, v in (fin.annual or {}).items():
+        if k != "meta" and isinstance(v, dict) and v.get("error"):
+            gaps.append({"source": f"annual_report:{k}", "label": AR_SECTION_LABEL.get(k, k), "reason": v["error"],
+                         "checks": sorted(set(AR_SECTION_CHECKS.get(k, [])) & nt)})
+    return gaps
 
 
 def _abs_url(u: Optional[str]) -> Optional[str]:
@@ -513,7 +594,7 @@ def _run_one(chk, ctx, fin: Fin, group: str, results: Dict[str, Dict[str, Any]])
     results[chk.id] = {**base, **out}
 
 
-_NO_STATEMENTS_OK = {"C09", "C34", "C35", "C57", "C59", "C60", "C64", "C65", "C67", "C70", "C73", "C75", "C77", "C78",
+_NO_STATEMENTS_OK = {"C23", "C56", "C61", "C62", "C63", "C71", "C09", "C34", "C35", "C57", "C59", "C60", "C64", "C65", "C67", "C70", "C73", "C75", "C77", "C78",
                      "C79", "C80", "C86", "C87", "C88", "C89", "C90"}
 _GROUP_LABEL = {"financial": "lender / insurer", "epc": "EPC / infrastructure", "it": "IT services",
                 "realestate": "real estate", "default": "this"}
@@ -568,6 +649,7 @@ def run(ticker: str, sector_hint: Optional[str] = None, company_hint: Optional[s
     raw, log = gather(ids, progress)
     progress.step("normalise", "running")
     fin = build_fin(ticker, raw, log, sector_hint, ids)
+    read_annual_report(fin, log, progress)
     # Settle every source step from the final log (build_fin can demote an empty Yahoo pull).
     by_source = {l["source"]: l for l in log}
     for key, _ in SOURCE_STEPS:
@@ -575,7 +657,7 @@ def run(ticker: str, sector_hint: Optional[str] = None, company_hint: Optional[s
         if l is None:
             progress.step(key, "skipped", "Not pulled for this listing")
         else:
-            progress.step(key, "done" if l["ok"] else "failed", l.get("error") or f"{l['seconds']}s")
+            progress.step(key, "done" if l["ok"] else "failed", l.get("error") or l.get("detail") or f"{l['seconds']}s")
     fin.name = fin.name or company_hint
     group = sector_group(fin)
     progress.step("normalise", "done" if fin.pnl is not None else "failed",
@@ -622,6 +704,8 @@ def run(ticker: str, sector_hint: Optional[str] = None, company_hint: Optional[s
         "growth": growth,
         "timeline": timeline,
         "sources": log,
+        "data_gaps": data_gaps(fin, log, results),
+        "annual_report": (fin.annual or {}).get("meta"),
         "listing": {"yahoo": ids["yahoo"], "screener": ids.get("screener"), "via": ids.get("via"), "tried": tried},
         "documents": {"annual_reports": [{**d, "url": _abs_url(d.get("url"))} for d in fin.annual_reports[:5]],
                       "credit_ratings": fin.credit_ratings[:5]},
@@ -641,7 +725,8 @@ def run(ticker: str, sector_hint: Optional[str] = None, company_hint: Optional[s
 SOURCE_LABEL = {
     "screener_consolidated": "Screener (consolidated)", "screener_standalone": "Screener (standalone)",
     "yahoo": "Yahoo Finance", "news": "Yahoo + Google News", "drishti_results": "Drishti results", "drishti_concall": "Drishti concalls",
-    "drishti_events": "Drishti filings", "drishti_news": "Drishti news",
+    "drishti_events": "Drishti filings", "drishti_news": "Drishti news", "drishti_guidance": "Drishti guidance history",
+    "annual_report": "Annual report",
 }
 
 

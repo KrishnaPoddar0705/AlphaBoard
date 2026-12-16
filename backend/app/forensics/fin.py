@@ -149,6 +149,9 @@ class Fin:
     concall: Optional[Dict[str, Any]] = None           # Drishti concall payload, if any
     credit_ratings: List[Dict[str, Any]] = field(default_factory=list)
     annual_reports: List[Dict[str, Any]] = field(default_factory=list)
+    # Parsed latest annual report (annual_report.py): {"meta": {...}, "<section>": findings}
+    annual: Optional[Dict[str, Any]] = None
+    guidance_history: Optional[Dict[str, Any]] = None  # Drishti guidance from recent concalls
     sources: List[Dict[str, Any]] = field(default_factory=list)  # what was pulled, and how it went
 
     @property

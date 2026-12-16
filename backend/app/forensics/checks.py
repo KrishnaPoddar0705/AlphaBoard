@@ -187,6 +187,33 @@ class Ctx:
         s = t.get(*names)
         return list(s) if s else [None] * t.n
 
+    # Parsed annual report ------------------------------------------------------
+    def ar(self, section: str) -> Optional[Dict[str, Any]]:
+        d = (self.fin.annual or {}).get(section)
+        return d if isinstance(d, dict) and not d.get("error") else None
+
+    def ar_src(self, section: str) -> Optional[Dict[str, Any]]:
+        meta = (self.fin.annual or {}).get("meta") or {}
+        hit = (meta.get("sections") or {}).get(section)
+        if not hit:
+            return None
+        return {"name": f"{meta.get('title') or 'Annual report'}, p. {hit['page']}", "url": hit["url"],
+                "basis": "Standalone, as printed in the annual report", "unit": "₹ Cr"}
+
+    def ar_gap(self, section: str, needed: str) -> Dict[str, Any]:
+        """NOT_TESTABLE naming exactly why the annual report could not supply this."""
+        meta = (self.fin.annual or {}).get("meta")
+        d = (self.fin.annual or {}).get(section)
+        if meta is None:
+            why = "The annual report was not read in this run."
+        elif meta.get("error"):
+            why = f"Annual report unavailable: {meta['error']}."
+        elif isinstance(d, dict) and d.get("error"):
+            why = f"Found in {meta.get('title')} (p. {(meta.get('sections') or {}).get(section, {}).get('page', '?')}), but {d['error']}."
+        else:
+            why = f"{meta.get('title') or 'The annual report'} was read ({meta.get('pages_read')} pages) but this section was not found."
+        return not_testable(why, needed)
+
     def evidence_for(self, check_id: str) -> tuple:
         hits = textscan.scan(check_id, self.corpus)
         return hits, [h.item.as_dict() for h in hits[:6]]
@@ -674,7 +701,29 @@ def c20(x: Ctx):
 
 @check("C21", "wc", "Receivables ageing", "Receivables > 180 / > 365 days / disputed as % of gross", not_for=("financial",))
 def c21(x: Ctx):
-    return not_testable("The Schedule III ageing table is in the annual report notes.", "Trade receivables ageing schedule")
+    a = x.ar("ageing")
+    if not a:
+        return x.ar_gap("ageing", "Trade receivables ageing schedule (Schedule III)")
+    o6, o1, o3, dp = a["over_6m_pct"], a["over_1y_pct"], a["over_3y_pct"], a["disputed_pct"]
+    status, notes = GREEN, []
+    if o1 > 15:
+        status = RED; notes.append(f"{f(o1, '%', 0)} of receivables are more than a year old")
+    elif o1 > 7.5 or o6 > 20:
+        status = AMBER; notes.append(f"{f(o6, '%', 0)} are past six months and {f(o1, '%', 0)} past a year")
+    if dp > 10:
+        status = worst(status, RED); notes.append(f"{f(dp, '%', 0)} are disputed")
+    elif dp > 3:
+        status = worst(status, AMBER); notes.append(f"{f(dp, '%', 0)} are disputed")
+    b = a["buckets"]
+    return res(status, value=f"{f(o6, '%')} > 6 months", value_num=o6,
+               inputs=[{"label": "> 1 year", "value": f(o1, "%")}, {"label": "> 3 years", "value": f(o3, "%")},
+                       {"label": "Disputed", "value": f(dp, "%")},
+                       {"label": "Not due / < 6m / 6m-1y / 1-2y / 2-3y / > 3y",
+                        "value": " / ".join(f(v, "", 1) for v in b) + " (as printed)"}],
+               benchmark="> 1 year above 7.5% of the book is unusual for most businesses",
+               explanation=(_sentence(notes) + " Old and disputed receivables are where revenue that may never turn into cash sits."
+                            if notes else "Receivables are mostly current; little is old or disputed."),
+               confidence="Medium", source=x.ar_src("ageing"))
 
 
 @check("C22", "wc", "Expected credit loss coverage", "ECL allowance / gross trade receivables", not_for=("financial",))
@@ -694,7 +743,30 @@ def c22(x: Ctx):
 
 @check("C23", "wc", "Debtor concentration", "Top debtors / total receivables and / net worth", not_for=("financial",))
 def c23(x: Ctx):
-    return not_testable("Debtor-level balances are not disclosed in structured form.", "Major debtor disclosure")
+    meta = (x.fin.annual or {}).get("meta") or {}
+    c = (x.fin.annual or {}).get("concentration")
+    if meta.get("error") or not c or not meta.get("sections"):
+        return x.ar_gap("segment", "Segment note: revenue from major customers (Ind AS 108)")
+    src = x.ar_src("segment") or x.ar_src("auditor")
+    if c.get("none_over_10"):
+        return res(GREEN, value="No customer ≥ 10%", explanation="The notes state no single customer contributes 10% or more of revenue.",
+                   evidence=[{"title": c["quote"][:300], "url": (src or {}).get("url"), "source": "Annual report", "kind": "annual_report", "tier": 1}],
+                   confidence="Medium", source=src)
+    share = c.get("share")
+    if share is None:
+        return res(GREEN, value="None disclosed", proxy=True, confidence="Low", source=src,
+                   explanation="No customer-concentration disclosure was found in the notes. Ind AS 108 requires one when any single "
+                               "customer reaches 10% of revenue, so its absence suggests none does -- confirm in the segment note.")
+    top = c.get("kind") == "top" and (c.get("customers") or 0) > 1
+    label = f"Top {c['customers']} customers" if top else "Largest customer"
+    hi, mid = (80, 60) if top else (40, 20)
+    status = RED if share >= hi else AMBER if share >= mid else GREEN
+    return res(status, value=f"{label}: {f(share, '%', 0)} of revenue", value_num=share, confidence="Medium",
+               evidence=[{"title": (c.get("quote") or "")[:300], "url": (src or {}).get("url"), "source": "Annual report",
+                          "kind": "annual_report", "tier": 1}],
+               benchmark=f"≥ {mid}% concentrated" + (" (top-N)" if top else " (single customer)"),
+               explanation=("Revenue leans heavily on few customers -- a lost contract or a slow payer moves both revenue and receivables."
+                            if status != GREEN else "Customer concentration is moderate."), source=src)
 
 
 @check("C24", "wc", "Inventory growth vs COGS growth", "YoY Δ inventory % − YoY Δ COGS %", not_for=("financial", "it"))
@@ -710,7 +782,34 @@ def c25(x: Ctx):
 
 @check("C26", "wc", "Obsolete & slow-moving inventory", "Write-downs, obsolescence provisions, reversals", not_for=("financial", "it"))
 def c26(x: Ctx):
-    return not_testable("Inventory write-downs are in the inventory note.", "Inventory note (write-downs and reversals)")
+    a = x.ar("inventory")
+    if not a:
+        return x.ar_gap("inventory", "Inventory note (write-downs and reversals)")
+    inv = None
+    if x.fin.y_bs and x.fin.y_bs.has("Inventory"):
+        inv = latest(x.ypair(x.fin.y_bs, ["Inventory"]))[0]
+    wd = a.get("write_down_cr")
+    share = pct(wd, inv, True) if wd is not None and inv else None
+    status = GREEN
+    notes = []
+    if share is not None:
+        if share > 10:
+            status = RED
+        elif share > 3:
+            status = AMBER
+        notes.append(f"write-downs of ₹{f(wd, ' Cr')} are {f(share, '%')} of inventory")
+    elif wd is not None:
+        notes.append(f"write-downs of ₹{f(wd, ' Cr')} disclosed")
+    if a.get("reversal"):
+        status = worst(status, AMBER); notes.append("earlier write-downs were reversed -- reversals lift profit without a sale")
+    ev = [{"title": a["quote"][:300], "url": (x.ar_src("inventory") or {}).get("url"), "source": "Annual report",
+           "kind": "annual_report", "tier": 1}] if a.get("quote") else []
+    return res(status, value=f(share, "% of inventory") if share is not None else (f"₹{f(wd, ' Cr')}" if wd is not None else "No amount disclosed"),
+               value_num=share, evidence=ev, confidence="Medium" if wd is not None else "Low", proxy=wd is None,
+               explanation=(_sentence(notes) if notes else
+                            "The inventory note describes the obsolescence policy but discloses no write-down amount for the year."
+                            if a.get("obsolescence_language") else "No write-downs disclosed in the inventory note."),
+               source=x.ar_src("inventory"))
 
 
 @check("C27", "wc", "Payables & cash conversion cycle", "DPO = payables / purchases × 365; CCC = DSO + DIO − DPO", not_for=("financial",))
@@ -909,12 +1008,33 @@ check("C35", "debt", "Hidden & off-balance-sheet leverage", "Screen for guarante
 # =============================================================================
 
 
+def _gross_margin(x: Ctx):
+    """(margins, periods, source): Yahoo line items (gross profit, or revenue − cost of revenue),
+    else the annual report's own P&L (materials + stock-in-trade + inventory change)."""
+    yi = x.fin.y_is
+    if yi and yi.has("Total Revenue") and (yi.has("Gross Profit") or yi.has("Cost Of Revenue", "Reconciled Cost Of Revenue")):
+        rv = x.ypair(yi, ["Total Revenue"])
+        if yi.has("Gross Profit"):
+            gp = x.ypair(yi, ["Gross Profit"])
+        else:
+            cr = x.ypair(yi, ["Cost Of Revenue", "Reconciled Cost Of Revenue"])
+            gp = [None if a is None or b is None else a - b for a, b in zip(rv, cr)]
+        gm = [pct(a, b, True) for a, b in zip(gp, rv)]
+        if sum(1 for v in gm if v is not None) >= 2:
+            return gm, yi.periods, x.src("yahoo")
+    a = x.ar("pnl")
+    if a:
+        return [a["gross_margin"][1], a["gross_margin"][0]], ["Previous year", "Latest year"], x.ar_src("pnl")
+    return None, None, None
+
+
 @check("C36", "margins", "Gross margin trend", "(Revenue − COGS) / revenue", not_for=("financial",))
 def c36(x: Ctx):
-    if not x.fin.y_is or not x.fin.y_is.has("Gross Profit"):
-        return not_testable("COGS is not split out in the summary P&L.", "Cost of goods sold")
-    gp, rv = x.ypair(x.fin.y_is, ["Gross Profit"]), x.ypair(x.fin.y_is, ["Total Revenue"])
-    gm = [pct(a, b, True) for a, b in zip(gp, rv)]
+    gm, periods, src = _gross_margin(x)
+    if gm is None:
+        y = x.ar_gap("pnl", "Cost of materials consumed, purchases and inventory change (P&L)")
+        y["explanation"] = "COGS is not split out in the summary P&L, and " + y["explanation"][0].lower() + y["explanation"][1:]
+        return y
     now, prev = latest(gm)
     first = next((v for v in gm if v is not None), None)
     if now is None:
@@ -922,9 +1042,9 @@ def c36(x: Ctx):
     swing = now - first if first is not None else 0
     status = AMBER if abs(swing) > 5 else GREEN
     return res(status, value=f(now, "%"), value_num=now, previous=f(prev, "%"), trend_=trend(gm, True, window=1),
-               series=x.series(gm, "%", "Gross margin", x.fin.y_is.periods),
+               series=x.series(gm, "%", "Gross margin", periods),
                explanation=(f"Gross margin moved {f(swing, ' pp')} over the period -- an unexplained expansion deserves as much scrutiny as compression."
-                            if status == AMBER else "Gross margin is stable."), source=x.src("yahoo"))
+                            if status == AMBER else "Gross margin is stable."), source=src)
 
 
 @check("C37", "margins", "EBITDA, EBIT & net margin trends", "Margins = profit / sales; PAT CAGR vs EBITDA CAGR; other income / PBT")
@@ -972,19 +1092,22 @@ def c38(x: Ctx):
 
 @check("C39", "margins", "Input cost sensitivity", "COGS / revenue and its volatility", not_for=("financial",))
 def c39(x: Ctx):
-    if not x.fin.y_is or not x.fin.y_is.has("Cost Of Revenue"):
-        return not_testable("Raw material and input costs are not split out.", "Material, power and freight costs")
-    c, rv = x.ypair(x.fin.y_is, ["Cost Of Revenue"]), x.ypair(x.fin.y_is, ["Total Revenue"])
-    r = [pct(a, b, True) for a, b in zip(c, rv)]
-    vol = calc.stdev(r)
+    gm, periods, src = _gross_margin(x)
+    if gm is None:
+        return x.ar_gap("pnl", "Material and stock-in-trade costs (P&L)")
+    r = [None if g is None else 100 - g for g in gm]
+    vol = calc.stdev([v for v in r if v is not None]) if sum(1 for v in r if v is not None) >= 3 else None
+    if vol is None and len([v for v in r if v is not None]) == 2:
+        vol = abs(r[-1] - r[-2]) / 2 if None not in r[-2:] else None
     now, prev = latest(r)
     if now is None:
         return not_testable("COGS ratio not computable.", "COGS")
     status = AMBER if vol is not None and vol > 4 else GREEN
     return res(status, value=f(now, "% of revenue"), value_num=now, previous=f(prev, "%"),
                inputs=[{"label": "Volatility", "value": f(vol, " pp")}],
+               series=x.series(r, "%", "Input costs / revenue", periods),
                explanation=("Input costs swing materially as a share of revenue -- weak pass-through." if status == AMBER
-                            else "Input costs are a stable share of revenue."), source=x.src("yahoo"))
+                            else "Input costs are a stable share of revenue."), source=src)
 
 
 @check("C40", "margins", "Other expenses anomalies", "Legal, professional, commission, consulting, miscellaneous / revenue")
@@ -1184,12 +1307,84 @@ def c50(x: Ctx):
 # CATEGORY 7 -- Promoters, related parties and governance
 # =============================================================================
 
+def _standalone_revenue(x: Ctx) -> Num:
+    """Revenue on the related-party note's own basis (standalone), in ₹ Cr."""
+    a = x.ar("pnl")
+    if a and a.get("unit"):
+        return a["revenue"][0] * a["unit"]
+    sp = x.fin.standalone_pnl
+    if sp is not None:
+        return latest([at(sp, ["Sales", "Revenue"], p) for p in sp.periods])[0]
+    if x.fin.pnl is not None and (x.fin.pnl.basis or "").lower() == "standalone":
+        return latest(x.sales)[0]
+    return None
+
+
+@check("C51", "governance", "Related-party transaction intensity", "RPT sales, purchases & services / revenue (standalone)")
+def c51(x: Ctx):
+    a = x.ar("rpt")
+    if not a or a.get("trade_cr") is None:
+        return x.ar_gap("rpt", "Related-party note (Ind AS 24): transactions")
+    rev = _standalone_revenue(x)
+    share = pct(a["trade_cr"], rev, True)
+    if share is None:
+        return not_testable("Related-party transactions were read but no standalone revenue is available to compare.", "Standalone revenue")
+    status = RED if share > 25 else AMBER if share > 10 else GREEN
+    return res(status, value=f(share, "% of revenue"), value_num=share, confidence="Medium",
+               inputs=[{"label": "RPT sales, purchases & services", "value": f"₹{f(a['trade_cr'], ' Cr')}"},
+                       {"label": "Standalone revenue", "value": f"₹{f(rev, ' Cr')}"},
+                       {"label": "Rows summed", "value": str(a["rows_trade"])}],
+               benchmark="> 10% material; > 25% high",
+               explanation=("Trading with related parties is a large share of the business -- check pricing against arm's length and "
+                            "audit committee approvals." if status != GREEN else "Related-party trading is a small share of revenue.")
+               + " Summed from the note's transaction rows (KMP pay and dividends excluded).", source=x.ar_src("rpt"))
+
+
+@check("C52", "governance", "Outstanding related-party balances", "RPT receivables, loans, advances / net worth")
+def c52(x: Ctx):
+    a = x.ar("rpt")
+    if not a or a.get("balances_cr") is None:
+        return x.ar_gap("rpt", "Related-party note (Ind AS 24): outstanding balances")
+    nw = latest(x.equity)[0]
+    share = pct(a["balances_cr"], nw, True)
+    if share is None:
+        return not_testable("Related-party balances were read but net worth is not available.", "Equity and reserves")
+    status = RED if share > 25 else AMBER if share > 10 else GREEN
+    return res(status, value=f(share, "% of net worth"), value_num=share, confidence="Medium",
+               inputs=[{"label": "Receivables, loans & advances due from related parties", "value": f"₹{f(a['balances_cr'], ' Cr')}"},
+                       {"label": "Net worth", "value": f"₹{f(nw, ' Cr')}"}],
+               benchmark="> 10% of net worth material",
+               explanation=("Money owed by related parties is large against equity -- the classic channel for cash leaving the listed company."
+                            if status != GREEN else "Amounts due from related parties are small against net worth."), source=x.ar_src("rpt"))
+
+
+@check("C56", "governance", "Board & audit committee effectiveness", "Independent directors / board; audit committee meetings a year")
+def c56(x: Ctx):
+    g = x.ar("governance")
+    if not g:
+        return x.ar_gap("governance", "Corporate governance report")
+    status, notes, inputs = GREEN, [], []
+    if g.get("board"):
+        ind = pct(g["independent"], g["board"], True)
+        inputs.append({"label": "Independent directors", "value": f"{g['independent']} of {g['board']}"})
+        if ind < 33.4:
+            status = RED; notes.append(f"only {g['independent']} of {g['board']} directors are independent (LODR needs at least a third)")
+        elif ind < 50:
+            status = AMBER; notes.append(f"{g['independent']} of {g['board']} independent -- below half, the floor when the chair is executive or a promoter")
+    if g.get("audit_meetings") is not None:
+        inputs.append({"label": "Audit committee meetings", "value": str(g["audit_meetings"])})
+        if g["audit_meetings"] < 4:
+            status = worst(status, AMBER); notes.append(f"the audit committee met {g['audit_meetings']} times (LODR minimum is four)")
+    if not g.get("woman_director"):
+        notes.append("no woman director was found in the report")
+    return res(status, value=inputs[0]["value"] if inputs else "Read", inputs=inputs, confidence="Medium", proxy=True,
+               explanation=_sentence(notes) if notes else "Board independence and audit committee meetings meet the LODR minimums.",
+               source=x.ar_src("governance"))
+
+
 for _id, _name, _formula, _need in [
-    ("C51", "Related-party transaction intensity", "RPT sales & purchases / revenue & purchases", "Related-party note (Ind AS 24)"),
-    ("C52", "Outstanding related-party balances", "RPT receivables, loans, advances / total assets & net worth", "Related-party balances note"),
     ("C53", "RPT commercial substance & approvals", "Pricing vs arm's length; audit committee / shareholder approvals", "RPT policy, approvals and pricing disclosures"),
     ("C54", "Loans, advances & guarantees to connected entities", "Loans + guarantees to promoter entities / net worth", "Section 186 disclosures and RPT note"),
-    ("C56", "Board & audit committee effectiveness", "Independence, expertise, attendance, tenure", "Corporate governance report"),
     ("C58", "Promoter & KMP remuneration", "Director remuneration / PAT and / CFO", "Remuneration disclosures (MGT-9 / governance report)"),
 ]:
     check(_id, "governance", _name, _formula)(
@@ -1227,16 +1422,77 @@ check("C59", "governance", "Whistleblower & governance red flags", "Screen for w
 # CATEGORY 8 -- Auditors, accounting policies and disclosure integrity
 # =============================================================================
 
-check("C60", "audit", "Audit opinion", "Screen for qualified / adverse / disclaimer opinions, emphasis of matter, going concern")(
-    _text_check("C60", "Auditor's report", "", "Filings mention an audit qualification, emphasis of matter or going-concern language -- read the auditor's report."))
+_c60_text = _text_check("C60", "Auditor's report", "", "Filings mention an audit qualification, emphasis of matter or going-concern language -- read the auditor's report.")
 
-for _id, _name, _formula, _need in [
-    ("C61", "CARO 2020 observations", "Adverse CARO clauses (title deeds, statutory dues, defaults, fraud, cash losses)", "CARO annexure to the auditor's report"),
-    ("C62", "Internal financial control weaknesses", "Material weaknesses in IFC over financial reporting", "IFC report (annexure to the auditor's report)"),
-    ("C63", "Key audit matters & recurring observations", "KAMs and emphasis paragraphs across years", "Auditor's reports for several years"),
-]:
-    check(_id, "audit", _name, _formula)(
-        (lambda need: lambda x: not_testable("Auditor's report annexures are not parsed yet.", need))(_need))
+
+@check("C60", "audit", "Audit opinion", "Opinion type, emphasis of matter and going concern in the auditor's report (filings screened if unread)")
+def c60(x: Ctx):
+    a = x.ar("auditor")
+    if not a:
+        return _c60_text(x)
+    status = (CRITICAL if a["opinion"] in ("Adverse", "Disclaimer") else RED if a["opinion"] == "Qualified" or a["going_concern"]
+              else AMBER if a["emphasis"] else GREEN)
+    bits = [f"{a['opinion']} opinion"] + (["emphasis of matter"] if a["emphasis"] else []) + \
+           (["material uncertainty on going concern"] if a["going_concern"] else [])
+    ev = [{"title": a["quote"][:300], "url": (x.ar_src("auditor") or {}).get("url"), "source": "Auditor's report",
+           "kind": "annual_report", "tier": 1}] if a.get("quote") else []
+    return res(status, value=" · ".join(bits), evidence=ev, confidence="Medium", source=x.ar_src("auditor"),
+               explanation=("The auditor modified the opinion or flagged going concern -- read the basis paragraph in full."
+                            if status in (RED, CRITICAL) else "The auditor drew attention to a matter without modifying the opinion."
+                            if status == AMBER else "Unmodified opinion with no emphasis of matter."))
+
+
+_CARO_RED = {"ix", "xi", "xvii", "xix"}
+
+
+@check("C61", "audit", "CARO 2020 observations", "Adverse CARO clauses (title deeds, statutory dues, defaults, fraud, cash losses, auditor resignation)")
+def c61(x: Ctx):
+    a = x.ar("caro")
+    if not a:
+        return x.ar_gap("caro", "CARO 2020 annexure to the auditor's report")
+    hits = a["adverse"]
+    status = GREEN
+    for h in hits:
+        status = worst(status, RED if h["clause"] in _CARO_RED else AMBER)
+    ev = [{"title": f"Clause {h['clause']}: {h['quote'][:260]}", "url": (x.ar_src("caro") or {}).get("url"),
+           "source": "CARO 2020 annexure", "kind": "annual_report", "tier": 1} for h in hits[:6]]
+    return res(status, value=f"{len(hits)} adverse clause(s)" if hits else "Clean", value_num=len(hits), evidence=ev,
+               inputs=[{"label": "Clauses recognised", "value": str(a["clauses_seen"])}],
+               confidence="Medium" if a["clauses_seen"] >= 8 else "Low",
+               explanation=(_sentence([f"clause {h['clause']}: {h['finding']}" for h in hits]) if hits
+                            else "No adverse remark recognised in the CARO annexure (defaults, fraud, cash losses, overdue dues, title deeds)."),
+               source=x.ar_src("caro"))
+
+
+@check("C62", "audit", "Internal financial control weaknesses", "Auditor's opinion on internal financial controls over financial reporting")
+def c62(x: Ctx):
+    a = x.ar("ifc")
+    if not a:
+        return x.ar_gap("ifc", "Report on internal financial controls (annexure to the auditor's report)")
+    weak = a["opinion"] != "Adequate and operating effectively"
+    ev = [{"title": a["quote"][:300], "url": (x.ar_src("ifc") or {}).get("url"), "source": "IFC annexure",
+           "kind": "annual_report", "tier": 1}] if a.get("quote") else []
+    return res(RED if weak else GREEN, value=a["opinion"], evidence=ev, confidence="Medium", source=x.ar_src("ifc"),
+               explanation=("The auditor reported a material weakness in controls over financial reporting -- reported numbers carry more risk "
+                            "of error until it is fixed." if weak else "The auditor found internal financial controls adequate and operating effectively."))
+
+
+@check("C63", "audit", "Key audit matters & recurring observations", "KAM topics in the auditor's report; non-routine KAMs flagged")
+def c63(x: Ctx):
+    a = x.ar("auditor")
+    if not a or not (a.get("kam_found") or a.get("no_kams")):
+        return x.ar_gap("kam", "Key audit matters section of the auditor's report")
+    topics, odd = a["kam_topics"], a["nonroutine"]
+    status = AMBER if len(odd) >= 3 or "Going concern" in odd or "Related parties" in odd else GREEN
+    if not topics:
+        return res(GREEN, value="No KAMs" if a["no_kams"] else "KAMs not classified", confidence="Low", proxy=not a["no_kams"],
+                   explanation=("The auditor reported no key audit matters." if a["no_kams"] else
+                                "A key audit matters section was found but none of its topics matched a known category -- read it."),
+                   source=x.ar_src("kam"))
+    return res(status, value=f"{len(topics)} KAM topic(s)", value_num=len(topics),
+               inputs=[{"label": "Topics", "value": ", ".join(topics)}], confidence="Medium", source=x.ar_src("kam"),
+               explanation=(f"Non-routine KAMs: {', '.join(odd)}. These are the judgements the auditor found hardest -- read how each was tested."
+                            if status == AMBER else f"KAMs cover {', '.join(topics).lower()} -- routine areas for this kind of business."))
 
 check("C64", "audit", "Auditor independence & changes", "Screen for auditor resignations and changes")(
     _text_check("C64", "Auditor appointment / resignation filings", "", "An auditor change or resignation was disclosed -- an auditor resigning mid-term is a serious signal; read the reasons filed."))
@@ -1318,8 +1574,30 @@ def c69(x: Ctx):
 check("C70", "tax", "Tax disputes & litigation", "Screen for tax demands, notices, searches")(
     _text_check("C70", "Contingent liabilities (tax) note", "", "Tax demands or notices were disclosed -- size them against net worth."))
 
+@check("C71", "tax", "Overdue statutory dues", "Undisputed dues outstanding > 6 months; regularity of deposit (CARO clause vii)")
+def c71(x: Ctx):
+    a = x.ar("caro")
+    if not a:
+        return x.ar_gap("caro", "CARO 2020 clause (vii)")
+    vii = [h for h in a["adverse"] if h["clause"] == "vii(a)"]
+    over6 = [h for h in vii if "six months" in h["finding"]]
+    status = RED if over6 else AMBER if vii else GREEN
+    if not vii and a["disputed_dues"]:
+        status = GREEN
+    ev = [{"title": h["quote"][:300], "url": (x.ar_src("caro") or {}).get("url"), "source": "CARO clause (vii)",
+           "kind": "annual_report", "tier": 1} for h in vii]
+    clean = a["statutory_clean"]
+    return res(status, value=("Undisputed dues > 6 months" if over6 else "Deposits not regular" if vii else "None overdue"),
+               evidence=ev, confidence="Medium" if (vii or clean) else "Low", proxy=not (vii or clean),
+               inputs=[{"label": "Disputed dues not deposited", "value": "Yes (see C70)" if a["disputed_dues"] else "None reported"}],
+               explanation=("Undisputed statutory dues (PF, GST, TDS, income tax) have been outstanding more than six months -- "
+                            "a company short of cash pays the government last." if over6 else
+                            "The auditor notes delays in depositing statutory dues." if vii else
+                            "The auditor reports no undisputed statutory dues outstanding beyond six months." if clean else
+                            "No adverse remark on statutory dues was recognised in the CARO annexure."), source=x.ar_src("caro"))
+
+
 for _id, _name, _formula, _need in [
-    ("C71", "Overdue statutory dues", "Undisputed dues outstanding > 6 months (CARO clause vii)", "CARO clause (vii)"),
     ("C72", "GST & indirect tax reconciliation", "Revenue vs GST turnover; ITC patterns", "Authorised GST data -- not publicly available"),
 ]:
     check(_id, "tax", _name, _formula)((lambda need: lambda x: not_testable("Not available from public structured data.", need))(_need))
@@ -1534,14 +1812,35 @@ check("C88", "external", "Customer, supplier & counterparty distress", "Screen f
 
 @check("C89", "external", "Management guidance credibility", "Guidance given vs delivered over following quarters")
 def c89(x: Ctx):
-    cc = x.fin.concall or {}
-    guidance = [s for s in (cc.get("sections") or []) if s.get("heading") == "Guidance"]
-    if not guidance:
-        return not_testable("No analysed concall guidance retrieved.", "Several quarters of concall guidance (Drishti)")
-    ev = [{"date": None, "title": b, "url": cc.get("source_url"), "source": "Drishti concall analysis", "kind": "concall", "tier": 1}
-          for b in guidance[0].get("bullets", [])[:5]]
-    return res(NT, evidence=ev, explanation="Latest guidance is listed below. Scoring its accuracy needs the same guidance tracked across several quarters, which starts with this run.",
-               data_needed="Guidance history across quarters")
+    from . import guidance as G
+    hist = x.fin.guidance_history
+    if not hist:
+        cc = x.fin.concall or {}
+        latest_g = [s for s in (cc.get("sections") or []) if s.get("heading") == "Guidance"]
+        if latest_g:
+            hist = {"calls": [{"quarter": None, "label": cc.get("title"), "bullets": latest_g[0].get("bullets") or [],
+                               "url": cc.get("source_url")}]}
+    if not hist:
+        return not_testable("No concall guidance was retrieved from Drishti.", "Guidance from several quarters of concalls (Drishti)")
+    out = G.assess(hist, x.fin.quarters)
+    tested, pending = out["tested"], out["pending"]
+    ev = [{"date": None, "title": f"{t['call']}: {t['text'][:200]}" + (f" → delivered {f(t['actual'], '%')}" if "actual" in t else " → not yet testable"),
+           "url": t.get("url"), "source": "Drishti concall guidance", "kind": "concall", "tier": 1} for t in (tested + pending)[:8]]
+    if not tested:
+        return res(NT, evidence=ev, data_needed="Numeric guidance followed by reported quarters",
+                   explanation=(f"{out['calls']} concall(s) read; " + (f"{len(pending)} numeric target(s) await the following quarters' results."
+                                if pending else "no numeric revenue-growth or margin target was given.")))
+    met = sum(1 for t in tested if t["met"])
+    rate = met / len(tested) * 100
+    status = GREEN if rate >= 67 else AMBER if rate >= 34 else RED
+    missed = [t for t in tested if not t["met"]]
+    return res(status, value=f"{met} of {len(tested)} targets met", value_num=rate, evidence=ev, confidence="Medium" if len(tested) >= 3 else "Low",
+               inputs=[{"label": f"{t['call']} {t['metric']}", "value": f"guided {f(t['low'], '', 1)}-{f(t['high'], '%', 1)}, delivered {f(t['actual'], '%')}"}
+                       for t in tested[:6]],
+               benchmark="Met = delivered ≥ low end less 2 pp (growth) / 1 pp (margin), over the next four quarters",
+               explanation=("Management has delivered on most numeric guidance." if status == GREEN else
+                            f"Missed: {'; '.join(t['call'] + ' ' + t['metric'] for t in missed[:4])}. Repeated misses lower the weight to put on "
+                            "the current outlook."), source=x.src("quarters"))
 
 
 @check("C90", "external", "Cross-source contradictions & red-flag commentary", "Concall red flags (Drishti) + share of negative-sentiment news")
@@ -1618,3 +1917,7 @@ for _id, _name in [("S04", "Gross / net NPA & provision coverage"), ("S05", "Sli
     check(_id, "sector", _name, "From the lender's quarterly disclosures", only_for=("financial",))(
         lambda x: not_testable("Asset-quality and capital disclosures are not yet extracted into structured data.",
                                "Lender's quarterly asset-quality and capital disclosures"))
+
+
+# Registration order follows the source layout; keep the checklist in ID order.
+REGISTRY.sort(key=lambda c: (c.id[0] != "C", int(c.id[1:])))

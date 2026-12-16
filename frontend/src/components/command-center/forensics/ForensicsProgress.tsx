@@ -22,7 +22,17 @@ const STEP_ORB: Record<string, OrbState> = {
   resolve: 'connecting', normalise: 'shaping', patterns: 'weaving', models: 'working', score: 'shaping', narrative: 'composing',
 }
 
-export default function ForensicsProgress({ progress, name }: { progress: RunProgress | null | undefined; name: string }) {
+interface Props {
+  progress: RunProgress | null | undefined
+  name: string
+  /** The run has finished and its report is loaded: settle every item, say so. */
+  complete?: boolean
+}
+
+export default function ForensicsProgress({ progress: live, name, complete = false }: Props) {
+  // The last poll can land a beat before the final write; once the report exists, every
+  // step did finish, so nothing is left spinning.
+  const progress = complete && live ? settle(live) : live
   if (!progress) {
     return (
       <div className="mt-4 flex items-center gap-4 rounded-2xl border border-[#E3DDCF] bg-[#FFFDF7] p-5">
@@ -53,10 +63,16 @@ export default function ForensicsProgress({ progress, name }: { progress: RunPro
   return (
     <div className="mt-4 space-y-3">
       <div className="flex flex-col gap-4 rounded-2xl border border-[#E3DDCF] bg-[#FFFDF7] p-5 sm:flex-row sm:items-center">
-        <ThinkingOrb state="solving" size={64} theme="light" />
+        {complete ? (
+          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#2F8F5B] text-white">
+            <Check className="h-7 w-7" strokeWidth={3} />
+          </span>
+        ) : (
+          <ThinkingOrb state="solving" size={64} theme="light" />
+        )}
         <div className="min-w-0 flex-1 font-mono">
-          <p className="text-[13px] font-semibold text-[#1C1B17]">Running forensics on {name}</p>
-          <p className="truncate text-[11px] text-[#6F6A60]">{current ?? 'Finishing up'}…</p>
+          <p className="text-[13px] font-semibold text-[#1C1B17]">{complete ? `Forensics complete for ${name}` : `Running forensics on ${name}`}</p>
+          <p className="truncate text-[11px] text-[#6F6A60]">{complete ? 'Report ready, opening it' : `${current ?? 'Finishing up'}`}…</p>
           <p className="mt-1 text-[11px] text-[#6F6A60]">
             <span style={{ color: STATUS_COLOR.RED }}>{flags} red</span> · <span style={{ color: STATUS_COLOR.AMBER }}>{watch} watch</span> found so far
           </p>
@@ -74,6 +90,14 @@ export default function ForensicsProgress({ progress, name }: { progress: RunPro
       </div>
     </div>
   )
+}
+
+function settle(p: RunProgress): RunProgress {
+  return {
+    ...p,
+    steps: p.steps.map((s) => (s.status === 'pending' || s.status === 'running' ? { ...s, status: 'done' } : s)),
+    checks: p.checks.map((c) => (c.status === 'pending' || c.status === 'running' ? { ...c, status: 'NOT_TESTABLE' } : c)),
+  }
 }
 
 function stepItem(s: RunProgress['steps'][number]): Item {

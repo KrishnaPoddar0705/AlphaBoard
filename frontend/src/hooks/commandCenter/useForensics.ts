@@ -40,6 +40,23 @@ export function useRunForensics() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: runForensics,
+    // The server has marked the row running; say so in the cache at once. Otherwise, until
+    // the list refetches, the row still reads 'ready' with the previous report and the
+    // panel shows that old report as if the new run had finished.
+    onSuccess: (_data, coverageId) => {
+      const now = new Date().toISOString()
+      qc.setQueryData<{ rows: ForensicRow[]; missingTable: boolean }>(keys.rows(), (prev) => {
+        if (!prev) return prev
+        const rest = prev.rows.filter((r) => r.coverage_id !== coverageId)
+        const old = prev.rows.find((r) => r.coverage_id === coverageId)
+        const row: ForensicRow = {
+          ...(old ?? { id: coverageId, ticker: '', risk_score: null, risk_band: null, counts: {}, error: null }),
+          coverage_id: coverageId, status: 'running', started_at: now, finished_at: null,
+        } as ForensicRow
+        return { ...prev, rows: [...rest, row] }
+      })
+      qc.removeQueries({ queryKey: keys.progress(coverageId) })
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.rows() }),
   })
 }
