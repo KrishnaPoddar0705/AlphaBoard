@@ -5,7 +5,7 @@ import type { ImageName } from '../lib/images';
 export interface PageImage { name: ImageName; alt: string; caption: string }
 
 /** Which interface fragment a page shows as its proof. */
-export type Visual = 'matrix' | 'memory' | 'needs' | 'board' | 'whatsapp';
+export type Visual = 'matrix' | 'memory' | 'needs' | 'board' | 'whatsapp' | 'forensics';
 
 export interface Point { title: string; body: string }
 export interface LandingPage {
@@ -70,6 +70,45 @@ export const PRODUCTS: LandingPage[] = [
       { q: 'What happens when an analyst leaves?', a: 'Their entries, notes and files stay on the company records they belong to. The next analyst inherits the full history of every name.' },
     ],
     close: 'Bring your coverage list and we will load your Matrix before the call.',
+  },
+  {
+    slug: 'forensics',
+    name: 'Forensics',
+    title: 'Read the accounts before you believe them',
+    seoTitle: 'Forensics: 90 forensic accounting checks on every company you cover, with an explainable risk score',
+    description: 'Forensics runs 90 deterministic checks across 13 categories of a listed company’s statements, shareholding, annual report and news, finds red flags that move together, and gives an explainable 0 to 100 risk score. The language model writes the explanation; it never computes a number.',
+    lede: 'Press Run Forensics on any company you cover. The engine pulls its statements, shareholding, latest annual report and news, runs 90 checks, and hands back a report that shows the formula and the working behind every flag.',
+    visual: 'forensics',
+    painsTitle: 'Where the warning signs hide today',
+    pains: [
+      { title: 'In the notes nobody reaches', body: 'Receivables ageing, related-party balances and the CARO annexure sit on page 180 of a report the desk skims for the chairman’s letter.' },
+      { title: 'In ratios read one at a time', body: 'Days sales outstanding creeping up is ordinary. It matters when Q4 revenue spikes, cash conversion falls and the M-Score rises in the same year.' },
+      { title: 'In a model nobody can check', body: 'A risk number with no working behind it gets argued about, not used.' },
+    ],
+    processTitle: 'How a run works',
+    process: [
+      { title: 'Gather', body: 'Statements and shareholding from Screener.in, line items and prices from Yahoo Finance, concall and news signals from Drishti, and the latest annual report as text.' },
+      { title: 'Check', body: '90 checks in 13 categories, each a formula in the code. Lenders get an 8-check sector template on top.' },
+      { title: 'Correlate', body: 'Seven patterns, such as potential revenue manipulation or working-capital stress, fire only when enough of their checks turn adverse together.' },
+      { title: 'Explain', body: 'A 0 to 100 score with its weights shown, the flags in order, and a written summary with the questions to put to management.' },
+    ],
+    pointsTitle: 'What the report gives the desk',
+    points: [
+      { title: 'A score you can audit', body: 'Checks score Green 0, Amber 40, Red 75, Critical 100. Within a category flags combine as independent risks, so passing checks never average a red flag away.' },
+      { title: 'The annual report, read', body: 'The auditor’s report, CARO observations, internal financial controls, receivables ageing and related-party notes are parsed from the latest annual report. Scanned PDFs are not read.' },
+      { title: 'Patterns, not single ratios', body: 'Correlated flags are named and explained, and they never add to the score twice: their members already counted.' },
+      { title: 'Honest about gaps', body: 'A check without data is marked not testable. When too little of the checklist can be tested, the score is withheld instead of reading as clean.' },
+      { title: 'Words that stay careful', body: 'The written summary uses only the engine’s numbers and never calls anything fraud. It says what the evidence shows and what to verify.' },
+    ],
+    proofTitle: 'Built for Indian filings',
+    proof: 'CARO 2020, Schedule III ageing, promoter pledges and shareholding patterns, Ind AS 24 related parties: the checklist is written for the disclosures Indian companies actually make.',
+    faq: [
+      { q: 'Which companies can I run Forensics on?', a: 'Any listed company on your coverage list. Each one has an empty report until someone presses Run Forensics, and you can re-run it after new results.' },
+      { q: 'Does an AI model decide the score?', a: 'No. Every number comes from a formula in the engine, and the weights are printed in the report. The language model only writes the summary, from numbers it is given.' },
+      { q: 'What happens when data is missing?', a: 'The check is marked not testable and listed as a gap. If fewer than 40% of the applicable checks can be tested, the overall score is withheld.' },
+      { q: 'Can I share a report?', a: 'Yes. Reports are saved for your firm, and you can print any report to PDF.' },
+    ],
+    close: 'Name three companies you know well and we will run Forensics on them in the demo.',
   },
   {
     slug: 'company-brain',

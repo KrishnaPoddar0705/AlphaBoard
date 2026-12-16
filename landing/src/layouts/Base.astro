@@ -88,6 +88,11 @@ const mdMirror = allPages().some((p) => p.path === pagePath) ? (pagePath === '/'
       );
       document.querySelectorAll('[data-reveal]').forEach((el) => io.observe(el));
 
+      // Thinking orbs: the footer's horizon on every page, Forensics' scene and run cards.
+      if (document.querySelector('[data-orb], [data-orb-mini]')) {
+        import('../lib/orbs').then(({ mountOrbs }) => mountOrbs());
+      }
+
       // Lenis: inertial scroll on pointer devices; native scroll under reduced motion.
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
         import('../lib/scroll').then(({ startScroll }) => startScroll());

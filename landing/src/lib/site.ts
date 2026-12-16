@@ -5,10 +5,11 @@ export const APP_URL = import.meta.env.PUBLIC_APP_URL ?? 'https://alphaboard.the
 export const SITE_NAME = 'AlphaBoard';
 export const TAGLINE = 'Institutional memory for Indian investment firms';
 export const DEFAULT_DESCRIPTION =
-  'AlphaBoard is institutional memory for Indian investment firms. The Matrix puts every event across every analyst and company on one timeline, the Thinking Board turns data and notes into a published log entry, and Institutional Memory lets you ask across every report your firm holds.';
+  'AlphaBoard is institutional memory for Indian investment firms. The Matrix puts every event across every analyst and company on one timeline, Forensics runs 90 checks over a company’s accounts, the Thinking Board turns data and notes into a published log entry, and Institutional Memory lets you ask across every report your firm holds.';
 
 export const NAV = [
   { href: '/product/matrix', label: 'Matrix' },
+  { href: '/product/forensics', label: 'Forensics' },
   { href: '/#thinking-board', label: 'Thinking Board' },
   { href: '/product/company-brain', label: 'Institutional Memory' },
   { href: '/solutions', label: 'Solutions' },
@@ -20,6 +21,7 @@ export const FOOTER_COLUMNS = [
     title: 'Product',
     links: [
       { href: '/product/matrix', label: 'Matrix' },
+      { href: '/product/forensics', label: 'Forensics' },
       { href: '/#thinking-board', label: 'Thinking Board' },
       { href: '/product/company-brain', label: 'Institutional Memory' },
       { href: '/integrations', label: 'Connectors' },

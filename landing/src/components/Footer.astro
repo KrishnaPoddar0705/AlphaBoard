@@ -1,6 +1,7 @@
 ---
-/** Footer, "Name first, places under it": the book's back cover. Credits for the found
- * photographs follow at legal size. */
+/** Footer, "the back cover at night": the name and one line on the left, the places in
+ * columns on the right, the legal row, then the horizon: a thinking orb standing over its
+ * rings, the site's one landscape. Credits for the found photographs follow at legal size. */
 import photoCredits from '../data/photo-credits.json';
 import videoCredits from '../data/video-credits.json';
 import { APP_URL, FOOTER_COLUMNS } from '../lib/site';
@@ -8,14 +9,19 @@ import { APP_URL, FOOTER_COLUMNS } from '../lib/site';
 const credits = [...photoCredits, ...videoCredits];
 const year = new Date().getFullYear();
 const columns = FOOTER_COLUMNS.filter((c) => c.title !== 'Talk to us');
+// The horizon's rings, hot at the centre to cool at the edge, like a Forensics report read outwards.
+const rings = ['#ff4a1c', '#ff6a2c', '#ff8a3a', '#ffb23e', '#f6e7c4', '#e9e3cf', '#b9c9e4', '#7fa6d9', '#4f74ad', '#2f4b7d'].join(',');
 ---
-<footer class="foot chapter chapter--ink">
-  <p class="name" aria-label="AlphaBoard">AlphaBoard</p>
-  <div class="row">
-    <ul class="places">
-      <li><a href="/demo">Book a demo</a></li>
-      <li><a href={APP_URL}>Sign in</a></li>
-    </ul>
+<footer class="foot chapter chapter--night">
+  <div class="top">
+    <div class="id">
+      <p class="name">AlphaBoard</p>
+      <p class="line">Institutional memory for Indian investment firms, with forensic checks on every company you cover.</p>
+      <ul class="places">
+        <li><a href="/demo">Book a demo</a></li>
+        <li><a href={APP_URL}>Sign in</a></li>
+      </ul>
+    </div>
     <nav class="cols" aria-label="Footer">
       {columns.map((c) => (
         <div>
@@ -25,38 +31,56 @@ const columns = FOOTER_COLUMNS.filter((c) => c.title !== 'Talk to us');
       ))}
     </nav>
   </div>
+
+  <div class="legal">
+    <p>© {year} Unicorn Labs. <a href="/privacy">Privacy</a> <a href="/terms">Terms</a> <a href="/llms.txt">llms.txt</a></p>
+    <a href="#main">Back to top</a>
+  </div>
+
+  <div class="horizon" data-orb="weaving" data-tint="#ff7a3c" data-rings={rings} data-spread="4" data-dots="3" data-dot-size="0.7" aria-hidden="true"></div>
+
   <p class="fine">
     Illustrative data on this site is sample data, not investment advice or a research recommendation.
     Photographs and film: {credits.map((c, i) => (
       <span><a href={c.page} rel="noopener">{c.title}</a>, {c.creator ?? 'unknown'}, {c.license}{i < credits.length - 1 ? '; ' : '.'}</span>
     ))}
   </p>
-  <div class="legal">
-    <p>© {year} Unicorn Labs · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/llms.txt">llms.txt</a></p>
-    <a href="#main">Back to top</a>
-  </div>
 </footer>
 
 <style>
-  .foot { padding: 48px var(--margin) 28px; overflow: hidden; }
-  .name { font-family: var(--display); font-size: 18.4vw; line-height: 1; letter-spacing: -0.04em; }
-  .row { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--gap); margin-top: 72px; }
-  .places { grid-column: 1 / 6; display: grid; gap: 8px; align-content: start; font-family: var(--display); font-size: clamp(28px, 2.5vw, 36px); letter-spacing: -0.02em; }
-  .places a { text-decoration: none; transition: color 200ms var(--ease); }
-  .places a:hover { color: var(--paper-on-ink-soft); }
-  .cols { grid-column: 7 / 13; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); font-size: 15px; }
-  .cols p { margin-bottom: 10px; color: var(--paper-on-ink-soft); }
-  .cols ul { display: grid; gap: 6px; }
+  .foot { padding: 56px var(--margin) 28px; overflow: hidden; }
+  .top { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); }
+  .id { grid-column: 1 / 6; display: grid; gap: 20px; align-content: start; }
+  .name { font-family: var(--display); font-size: clamp(30px, 2.6vw, 38px); line-height: 1; letter-spacing: -0.03em; }
+  .line { font-size: 17px; color: var(--paper-on-ink-soft); max-width: 40ch; }
+  .places { display: flex; gap: 24px; font-size: 16px; margin-top: 8px; }
+  .places a { color: var(--signal); text-decoration: none; border-bottom: 1px solid currentColor; padding-bottom: 2px; transition: color 200ms var(--ease); }
+  .places a:hover { color: var(--signal-2); }
+  .places a:active, .cols a:active, .legal a:active { color: var(--signal); }
+  .foot a:focus-visible { outline: 3px solid var(--signal); outline-offset: 3px; }
+  .cols { grid-column: 7 / 13; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); font-size: 15px; }
+  .cols p { margin-bottom: 12px; color: var(--paper-on-ink); font-weight: 500; }
+  .cols ul { display: grid; gap: 8px; }
+  .cols a { color: var(--paper-on-ink-soft); }
   .cols a, .legal a { text-decoration: none; transition: color 200ms var(--ease); }
-  .cols a:hover, .legal a:hover { color: var(--paper-on-ink-soft); }
-  .fine { margin-top: 72px; font-size: var(--s-0); color: var(--paper-on-ink-soft); max-width: 120ch; }
-  .fine a { color: inherit; }
-  .legal { display: flex; justify-content: space-between; gap: var(--gap); margin-top: 16px; font-size: var(--s-0); }
-  @media (max-width: 760px) {
-    .foot { padding-top: 32px; }
-    .row { display: block; margin-top: 40px; }
-    .places { font-size: 26px; }
-    .cols { grid-template-columns: 1fr 1fr; margin-top: 36px; }
-    .legal { flex-wrap: wrap; }
+  .cols a:hover, .legal a:hover { color: var(--paper-on-ink); }
+  .legal {
+    display: flex; justify-content: space-between; gap: var(--gap); margin-top: 64px; padding-top: 20px;
+    border-top: 1px solid var(--night-rule); font-size: var(--s-0); color: var(--paper-on-ink-soft);
   }
+  .legal p a { margin-left: 16px; }
+  /* The landscape runs edge to edge under the legal row. */
+  .horizon { height: clamp(320px, 46vw, 620px); margin: 8px calc(var(--margin) * -1) 0; }
+  .horizon :global(canvas) { display: block; opacity: 0; transition: opacity 1400ms var(--ease); }
+  .horizon:global(.is-lit) :global(canvas) { opacity: 1; }
+  .fine { margin-top: 8px; font-size: 12.5px; line-height: 1.5; color: var(--night-fine); max-width: 120ch; }
+  .fine a { color: inherit; }
+  @media (max-width: 760px) {
+    .foot { padding-top: 40px; }
+    .top { display: block; }
+    .cols { grid-template-columns: 1fr 1fr; margin-top: 40px; }
+    .legal { flex-wrap: wrap; margin-top: 40px; }
+    .horizon { height: 300px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .horizon :global(canvas) { transition: none; } }
 </style>

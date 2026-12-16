@@ -28,6 +28,30 @@
   --field-red: #7c1d1f;
   --field-ink: #1c1b17;
   --field-green: #1e4436;
+  /* Night: the Forensics chapter and the back cover, the only fields that glow. Its accents
+     are the risk bands: signal red for High, amber for Elevated, steel for Low. */
+  --field-night: #0b0a09;
+  --signal: #ff5a2a;
+  --signal-2: #ffb23e;
+  --steel: #7fa6d9;
+  --night-rule: rgb(241 238 224 / 0.12);
+  --night-fine: rgb(205 200 182 / 0.72);
+
+  /* The Forensics report card, in the app's own colours (frontend forensicsFormat.ts). */
+  --fx-card: #fffdf7;
+  --fx-line: #e3ddcf;
+  --fx-track: #efe9da;
+  --fx-run: #f3eee1;
+  --fx-soft: #6f6a60;
+  --fx-mute: #a39d90;
+  --fx-high: #b23b2a;
+  --fx-elevated: #a06a0c;
+  --fx-moderate: #6f6a60;
+  --fx-low: #2f7f52;
+  --fx-na: #8b857a;
+  --fx-pat-bg: #fbf1ea;
+  --fx-pat-line: #ecc9bf;
+  --fx-pat-ink: #8a2a1d;
 
   --display: 'Newsreader', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
   --wide: var(--display);
@@ -149,6 +173,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .chapter--red { background: var(--field-red); color: var(--accent-ink); }
 .chapter--green { background: var(--field-green); color: var(--paper-on-ink); }
 .chapter--tone { background: var(--ground-2); }
+.chapter--night { background: var(--field-night); color: var(--paper-on-ink); }
+.chapter--night :focus-visible { outline-color: var(--signal); }
 
 /* Entrance: content is visible without JS; .js turns the travel on. */
 .js [data-reveal] > * {

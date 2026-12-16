@@ -94,7 +94,7 @@ const lead = STREET[(k + 1) % STREET.length];
   {page.faq.length > 0 && <Faq items={page.faq} title="Asked by investment teams" />}
 
   <nav class="next wrap" aria-label={isProduct ? 'Other product' : 'Other teams'}>
-    <p>{isProduct ? 'The other half of AlphaBoard' : 'AlphaBoard for other teams'}</p>
+    <p>{isProduct ? 'More of AlphaBoard' : 'AlphaBoard for other teams'}</p>
     <ul>{siblings.map((s) => <li><a href={`/${section}/${s.slug}`}>{s.name} <span aria-hidden="true">→</span></a></li>)}</ul>
   </nav>
 
