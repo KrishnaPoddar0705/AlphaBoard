@@ -5,12 +5,13 @@
  *
  *   <div data-orb="searching" data-rings="#ff4a1c,#ffb23e,…" data-tint="#ff6a2c">
  *
- * data-orb    the orb state (searching, working, weaving, …)
+ * data-orb    the orb state (searching, working, weaving, …), or several, comma-separated,
+ *             which it cycles through with a crossfade
  * data-rings  ring colours from the centre outwards; one ring per colour
  * data-spread how many draw rings each colour gets (default 1); the footer uses it for a
  *             dense field, Forensics leaves it at 1 so each ring is one category
  * data-tint   the orb's ink
- * data-dots, data-dot-size   density over the 64px preset (default 4 and 0.6)
+ * data-dots, data-dot-size   density over the 64px preset (default 8 and 0.4)
  *
  * Decorative: the element holds no content and is aria-hidden. Without JS or canvas the
  * dark field behind it simply shows. Reduced motion paints one still frame. Each scene
@@ -55,7 +56,18 @@ function densify(opts: Opts, count: number, radius: number): Opts {
   return out;
 }
 
+
 interface Scene { draw: (t: number) => void; resize: () => void }
+
+/** One orb state, resolved and densified for a large canvas. */
+interface Look { mode: string; speed: number; opts: Opts; frame: (typeof MODE_FRAMES)[keyof typeof MODE_FRAMES] }
+
+/** How long each state holds, and how long two states crossfade, in seconds. */
+const HOLD = 7;
+const FADE = 1.6;
+
+/** Per-state density on top of data-dots: the web's links grow with the square of its nodes. */
+const STATE_DOTS: Partial<Record<OrbState, number>> = { connecting: 0.45, solving: 1.1 };
 
 function scene(host: HTMLElement): Scene | null {
   const canvas = document.createElement('canvas');
@@ -64,21 +76,75 @@ function scene(host: HTMLElement): Scene | null {
   if (!ctx) return null;
   host.appendChild(canvas);
 
-  const state = (host.dataset.orb || 'searching') as OrbState;
+  // data-orb may name several states: the orb moves through them in turn.
+  const states = (host.dataset.orb || 'searching').split(',').map((x) => x.trim() as OrbState);
   const tint = rgb(host.dataset.tint || '#ff6a2c');
   const spread = Math.max(1, Number(host.dataset.spread || 1));
   const colours = (host.dataset.rings || '#ff4a1c,#ffb23e,#f1eee0,#7fa6d9')
     .split(',').flatMap((c) => Array.from({ length: spread }, () => rgb(c)));
-  const { mode, speed, opts: preset } = resolvePreset(state, 64);
-  const opts = densify(preset as Opts, Number(host.dataset.dots || 4), Number(host.dataset.dotSize || 0.6));
-  const frameFn = MODE_FRAMES[mode];
+  const baseDots = Number(host.dataset.dots || 8);
+  const baseSize = Number(host.dataset.dotSize || 0.4);
+
+  let looks: Look[] = [];
+  const build = (small: boolean) => {
+    // Phones get half the dots: the canvas is smaller and the GPU weaker.
+    const k = small ? 0.5 : 1;
+    looks = states.map((st) => {
+      const { mode, speed, opts } = resolvePreset(st, 64);
+      const d = baseDots * k * (STATE_DOTS[st] ?? 1);
+      // Fewer, smaller dots would vanish: radius shrinks only with the square root of density.
+      const r = baseSize * Math.sqrt(8 / Math.max(2, baseDots * k));
+      return { mode, speed, opts: densify(opts as Opts, d, r), frame: MODE_FRAMES[mode] };
+    });
+  };
 
   let w = 0, h = 0, dpr = 1;
   const resize = () => {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    // Up to 3x on retina screens, so every dot stays a crisp disc.
+    dpr = Math.min(3, window.devicePixelRatio || 1);
     w = host.clientWidth; h = host.clientHeight;
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
     canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
+    build(w < 760);
+  };
+
+  // Ring dots are bucketed by alpha and filled as one path per bucket: thousands of
+  // dots for a few dozen fills, which is what lets the rings run this dense.
+  const BUCKETS = 12;
+  const paths: Path2D[] = [];
+  const ringPass = (cx: number, cy: number, reach: number, inner: number, flat: number, t: number, half: 'far' | 'near') => {
+    const n = colours.length;
+    // Dots per pixel of ring length; a field of many rings (the footer) spreads them thinner.
+    const density = (w < 760 ? 1.1 : 2.4) * Math.min(1, 16 / n);
+    for (let i = n - 1; i >= 0; i--) {
+      for (let b = 0; b < BUCKETS; b++) paths[b] = new Path2D();
+      const f = i / Math.max(1, n - 1);
+      const rx = inner + (reach - inner) * Math.pow(f, 1.15);
+      const ry = rx * flat;
+      const dots = Math.round(90 + rx * density);
+      const turn = t * (0.05 + 0.04 * (1 - f)) * (i % 2 ? -1 : 1);
+      const fade = 1 - f * 0.5;
+      for (let k = 0; k < dots; k++) {
+        const a = (k / dots) * Math.PI * 2 + turn + hash(i, k) * 0.012;
+        const sin = Math.sin(a);
+        if ((half === 'far') !== (sin < 0)) continue;
+        const x = cx + Math.cos(a) * rx;
+        if (x < -4 || x > w + 4) continue;
+        const y = cy + sin * ry + (hash(k, i) - 0.5) * 0.8;
+        if (y > h + 4) continue;
+        const near = (sin + 1) / 2; // 0 at the back, 1 at the front
+        const alpha = (0.22 + near * 0.72) * fade * (0.8 + hash(k, i * 3) * 0.2);
+        const r = 0.45 + near * 1.05 * (1 - f * 0.35);
+        const p = paths[Math.min(BUCKETS - 1, Math.floor(alpha * BUCKETS))];
+        p.moveTo(x + r, y);
+        p.arc(x, y, r, 0, Math.PI * 2);
+      }
+      const c = colours[i];
+      for (let b = 0; b < BUCKETS; b++) {
+        ctx.fillStyle = css(c, (b + 0.5) / BUCKETS);
+        ctx.fill(paths[b]);
+      }
+    }
   };
 
   const draw = (t: number) => {
@@ -91,7 +157,6 @@ function scene(host: HTMLElement): Scene | null {
     const cy = h * 0.74;
     const reach = Math.max(w * 0.62, 560);
     const flat = 0.2;
-    const n = colours.length;
     const inner = Math.min(w, 900) * 0.035;
 
     // The hot core: a soft light on the plane under the orb.
@@ -106,42 +171,30 @@ function scene(host: HTMLElement): Scene | null {
     ctx.fillRect(cx - reach, cy - reach, reach * 2, reach * 2);
     ctx.restore();
 
-    // Rings, far half first so the orb can sit between the far and near halves.
-    const ring = (i: number, half: 'far' | 'near') => {
-      const f = i / Math.max(1, n - 1);
-      const rx = inner + (reach - inner) * Math.pow(f, 1.15);
-      const ry = rx * flat;
-      const c = colours[i];
-      const dots = Math.round(60 + rx * 0.9);
-      const turn = t * (0.05 + 0.04 * (1 - f)) * (i % 2 ? -1 : 1);
-      for (let k = 0; k < dots; k++) {
-        const a = (k / dots) * Math.PI * 2 + turn + hash(i, k) * 0.04;
-        const sin = Math.sin(a);
-        if ((half === 'far') !== (sin < 0)) continue;
-        const x = cx + Math.cos(a) * rx;
-        const y = cy + sin * ry + (hash(k, i) - 0.5) * 2;
-        if (x < -4 || x > w + 4 || y > h + 4) continue;
-        const near = (sin + 1) / 2; // 0 at the back, 1 at the front
-        const fade = 1 - f * 0.55;
-        const alpha = (0.28 + near * 0.62) * fade * (0.75 + hash(k, i * 3) * 0.25);
-        ctx.fillStyle = css(c, alpha);
-        ctx.beginPath();
-        ctx.arc(x, y, 0.7 + near * 1.3 * (1 - f * 0.4), 0, Math.PI * 2);
-        ctx.fill();
-      }
-    };
-    for (let i = n - 1; i >= 0; i--) ring(i, 'far');
+    // Far halves of the rings, then the orb, then the near halves in front of it.
+    ringPass(cx, cy, reach, inner, flat, t, 'far');
 
-    // The orb, standing on the plane.
     const size = Math.min(h * 0.78, w * 0.62, 560);
-    const ox = cx - size / 2;
-    const oy = cy - size * 0.93;
     ctx.save();
-    ctx.translate(ox, oy);
-    paintFrame(ctx, frameFn(size, t * speed * 0.55, opts as never), true, tint);
+    ctx.translate(cx - size / 2, cy - size * 0.93);
+    // Which state holds now, and how far into the crossfade to the next one.
+    const cycle = HOLD + FADE;
+    const at = t / cycle;
+    const cur = Math.floor(at) % looks.length;
+    const into = (at - Math.floor(at)) * cycle;
+    const mix = looks.length > 1 && into > HOLD ? (into - HOLD) / FADE : 0;
+    const ease = mix * mix * (3 - 2 * mix);
+    const paintLook = (l: Look, alpha: number) => {
+      if (alpha <= 0.001) return;
+      ctx.globalAlpha = alpha;
+      paintFrame(ctx, l.frame(size, t * l.speed * 0.55, l.opts as never), true, tint);
+      ctx.globalAlpha = 1;
+    };
+    paintLook(looks[cur], 1 - ease);
+    if (ease > 0) paintLook(looks[(cur + 1) % looks.length], ease);
     ctx.restore();
 
-    for (let i = n - 1; i >= 0; i--) ring(i, 'near');
+    ringPass(cx, cy, reach, inner, flat, t, 'near');
   };
 
   resize();

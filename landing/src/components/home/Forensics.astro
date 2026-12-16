@@ -25,7 +25,7 @@ const rules = [
   </div>
 
   <div class="plane">
-    <div class="scene" data-orb="searching" data-tint="#ff6a2c" data-rings={RING_COLOURS} aria-hidden="true"></div>
+    <div class="scene" data-orb="searching,solving,connecting" data-tint="#ff6a2c" data-rings={RING_COLOURS} aria-hidden="true"></div>
     <div class="legend">
       <p>Thirteen rings, one per check category of an illustrative report. The riskiest sits nearest the orb.</p>
       <ul>{key.map((k) => <li><span class="sw" style={`background:${k.c}`}></span>{k.b}</li>)}</ul>

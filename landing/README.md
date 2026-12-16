@@ -82,7 +82,8 @@ self-hosted (the type slot was overridden to the product's family; `ibm-plex-san
   chapter on the home page and the footer. Its accents are the Forensics risk bands (`--signal` red,
   `--signal-2` amber, paper, `--steel` blue). `src/lib/orbs.ts` draws the app's own loading orb
   (`thinking-orbs`, vanilla `thinking-orbs/engine`, no React shipped) large and tinted over a plane
-  of dotted rings, on `[data-orb]`; `[data-orb-mini]` draws it at the app's 20/64px size on the
+  of dotted rings, on `[data-orb]` (a comma list of states cycles with a crossfade: the Forensics
+  orb moves searching, solving, connecting); `[data-orb-mini]` draws it at the app's 20/64px size on the
   Forensics card. In the Forensics chapter each ring is one of the 13 check categories of the
   illustrative report in `src/data/forensics.ts`, riskiest nearest the orb. The glow on the plane
   is the second waiver of the no-glow rule, at the client's request. Scenes pause off-screen and
