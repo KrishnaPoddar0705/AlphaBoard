@@ -3322,3 +3322,23 @@ def cc_generate_brief(body: _BriefRequest, user_id: str = Depends(require_supaba
         name="brief-manual", daemon=True,
     ).start()
     return {"status": "started", "kind": body.kind, "brief_date": _briefs.slot_end(body.kind).date().isoformat()}
+
+
+# ---------------------------------------------------------------------------
+# Command Center Forensics: run the forensic screening engine (app/forensics) for one
+# covered stock. Writes cc_forensic_reports with the caller's own token, so RLS limits
+# it to coverage they can see. Rate limited: each run scrapes Screener, spends Drishti
+# credits and makes an LLM call.
+# ---------------------------------------------------------------------------
+from .forensics import api as _forensics
+
+
+class _ForensicsRequest(_BaseModel):
+    coverage_id: _UUID
+
+
+@app.post("/api/command-center/forensics/run", status_code=202)
+def cc_run_forensics(body: _ForensicsRequest, request: Request, user_id: str = Depends(require_supabase_user)):
+    enforce_rate_limit(f"forensics:{user_id}", limit=6, window=600)
+    token = (request.headers.get("authorization") or "").partition(" ")[2]
+    return _forensics.start(str(body.coverage_id), token, user_id)

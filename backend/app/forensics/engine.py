@@ -1,0 +1,364 @@
+"""
+Layers 1 and 7 -- pull every source for one company, run the checklist, and assemble
+the report. `run(ticker, sector)` is the whole engine; it does no database I/O, so it
+can be tested and re-run freely (persistence lives in api.py).
+
+Sources, pulled in parallel, each recorded in the report with what it returned:
+    Screener.in  consolidated + standalone statements, ratios, quarters, shareholding,
+                 exchange announcements, credit-rating and annual-report links
+    Yahoo        line-item statements (~4 years), profile, 1-year prices
+    Drishti      concall analysis (guidance, red flags), announcements, news sentiment
+    News         Yahoo Finance + Google News RSS (news.aggregate_news)
+"""
+import re
+import time
+import traceback
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from . import checks as C
+from . import models as M
+from . import narrative
+from . import patterns as P
+from .fin import EvidenceItem, Fin, table_from_frame, table_from_screener
+
+ENGINE_VERSION = "forensics-1.0"
+
+ESTABLISHED_PRESS = re.compile(
+    r"reuters|bloomberg|economic ?times|economictimes|livemint|\bmint\b|business ?standard|business-standard|"
+    r"hindu ?business ?line|thehindubusinessline|moneycontrol|financial ?express|cnbc|ndtv ?profit|bqprime|the ?hindu", re.I)
+
+
+def _timed(name: str, fn: Callable[[], Any]) -> Tuple[str, Any, Optional[str], float]:
+    t0 = time.time()
+    try:
+        out = fn()
+        return name, out, None, time.time() - t0
+    except Exception as e:  # a broken source is recorded, never fatal
+        print(f"[forensics] {name} failed: {e}")
+        return name, None, f"{type(e).__name__}: {str(e)[:160]}", time.time() - t0
+
+
+# ---------------------------------------------------------------------------
+# Layer 1 -- ingestion
+# ---------------------------------------------------------------------------
+
+def _pull_screener(code: str, basis: str):
+    from .. import screener
+    return screener.get_company_basis(code, basis)
+
+
+def _pull_yahoo(symbol: str):
+    from ..market import get_ticker_obj
+    t = get_ticker_obj(symbol)
+    out: Dict[str, Any] = {}
+    for attr in ("income_stmt", "balance_sheet", "cashflow"):
+        try:
+            out[attr] = getattr(t, attr)
+        except Exception as e:
+            print(f"[forensics] yahoo {attr} failed: {e}")
+    try:
+        info = t.info or {}
+        out["info"] = {k: info.get(k) for k in ("sector", "industry", "marketCap", "longName", "currency")}
+    except Exception:
+        out["info"] = {}
+    try:
+        h = t.history(period="1y", interval="1d")
+        out["prices"] = {"close": [float(v) for v in h["Close"].dropna()], "volume": [float(v) for v in h["Volume"].fillna(0)]}
+    except Exception:
+        out["prices"] = None
+    return out
+
+
+def _pull_drishti(kind: str, ids):
+    from .. import research_sources as rs
+    rs._drishti_status.reason = None
+    fn = {"concall": lambda: rs.drishti_concall(ids, None), "events": lambda: rs.drishti_events(ids),
+          "news": lambda: rs.drishti_news(ids)}[kind]
+    data = fn()
+    return {"data": data, "reason": getattr(rs._drishti_status, "reason", None)}
+
+
+def _pull_news(symbol: str):
+    from ..news import aggregate_news
+    return aggregate_news(symbol, limit=30)
+
+
+def gather(ticker: str) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    from ..research_sources import normalize_ticker
+    ids = normalize_ticker(ticker)
+    jobs: Dict[str, Callable[[], Any]] = {
+        "yahoo": lambda: _pull_yahoo(ids["yahoo"]),
+        "news": lambda: _pull_news(ids["yahoo"]),
+    }
+    if ids["screener"]:
+        jobs["screener_consolidated"] = lambda: _pull_screener(ids["screener"], "consolidated")
+        jobs["screener_standalone"] = lambda: _pull_screener(ids["screener"], "standalone")
+        for kind in ("concall", "events", "news"):
+            jobs[f"drishti_{kind}"] = (lambda k: lambda: _pull_drishti(k, ids))(kind)
+    with ThreadPoolExecutor(max_workers=len(jobs), thread_name_prefix="forensics-src") as pool:
+        results = list(pool.map(lambda kv: _timed(kv[0], kv[1]), jobs.items()))
+    raw = {name: out for name, out, _, _ in results}
+    log = [{"source": name, "ok": out is not None and err is None, "error": err, "seconds": round(sec, 1)}
+           for name, out, err, sec in results]
+    return raw, log
+
+
+# ---------------------------------------------------------------------------
+# Layer 2 -- normalisation into Fin
+# ---------------------------------------------------------------------------
+
+def build_fin(ticker: str, raw: Dict[str, Any], log: List[Dict[str, Any]], sector_hint: Optional[str]) -> Fin:
+    from ..research_sources import normalize_ticker
+    ids = normalize_ticker(ticker)
+    fin = Fin(ticker=ticker.upper(), indian=bool(ids["indian"]))
+    cons, stand = raw.get("screener_consolidated"), raw.get("screener_standalone")
+    primary = cons or stand
+    if primary:
+        basis = primary.get("basis")
+        url = primary.get("url")
+        tb = primary.get("tables") or {}
+        fin.name = primary.get("name")
+        fin.pnl = table_from_screener(tb.get("profit-loss"), url, basis)
+        fin.bs = table_from_screener(tb.get("balance-sheet"), url, basis)
+        fin.cf = table_from_screener(tb.get("cash-flow"), url, basis)
+        fin.ratios = table_from_screener(tb.get("ratios"), url, basis)
+        fin.quarters = table_from_screener(tb.get("quarters"), url, basis)
+        fin.shareholding = table_from_screener(tb.get("shareholding"), url, basis)
+        docs = primary.get("documents") or {}
+        fin.credit_ratings = docs.get("credit_ratings") or []
+        fin.annual_reports = docs.get("annual_reports") or []
+        for a in docs.get("announcements") or []:
+            fin.evidence.append(EvidenceItem(a.get("date"), a.get("title") or "", a.get("summary"), _abs_url(a.get("url")),
+                                             "BSE/NSE filing (via Screener.in)", "announcement", 1))
+        for r in fin.credit_ratings:
+            fin.evidence.append(EvidenceItem(None, r.get("title") or "Credit rating", None, r.get("url"),
+                                             "Rating agency", "rating", 1))
+        if cons and stand:
+            fin.standalone_pnl = table_from_screener((stand.get("tables") or {}).get("profit-loss"), stand.get("url"), "Standalone")
+
+    y = raw.get("yahoo") or {}
+    yurl = f"https://finance.yahoo.com/quote/{ids['yahoo']}/financials"
+    fin.y_is = table_from_frame(y.get("income_stmt"), yurl, fin.indian)
+    fin.y_bs = table_from_frame(y.get("balance_sheet"), yurl, fin.indian)
+    fin.y_cf = table_from_frame(y.get("cashflow"), yurl, fin.indian)
+    info = y.get("info") or {}
+    fin.name = fin.name or info.get("longName")
+    fin.sector = sector_hint or info.get("sector")
+    fin.industry = info.get("industry")
+    if info.get("marketCap"):
+        fin.market_cap_cr = info["marketCap"] / (1e7 if fin.indian else 1e6)
+    fin.prices = y.get("prices")
+
+    for kind in ("events", "news", "concall"):
+        d = (raw.get(f"drishti_{kind}") or {})
+        payload = d.get("data")
+        entry = next((l for l in log if l["source"] == f"drishti_{kind}"), None)
+        if entry is not None and not payload:
+            entry["ok"] = False
+            entry["error"] = entry.get("error") or d.get("reason") or "No data for this stock"
+        if not payload:
+            continue
+        if kind == "concall":
+            fin.concall = payload
+            for s in payload.get("sections") or []:
+                if s.get("heading") in ("Red flags", "Negatives"):
+                    for b in s.get("bullets") or []:
+                        fin.evidence.append(EvidenceItem(None, b, None, payload.get("source_url"),
+                                                         "Drishti concall analysis", "concall", 1))
+            continue
+        for it in payload.get("items") or []:
+            fin.evidence.append(EvidenceItem(
+                it.get("date"), it.get("title") or "", it.get("summary"), it.get("url"),
+                "Exchange filing (Drishti)" if kind == "events" else f"{it.get('tag') or 'News'} (Drishti)",
+                "announcement" if kind == "events" else "news",
+                1 if kind == "events" else (2 if ESTABLISHED_PRESS.search(str(it.get("tag") or "")) else 3),
+                it.get("sentiment")))
+
+    for a in raw.get("news") or []:
+        src = a.get("source") or "News"
+        fin.evidence.append(EvidenceItem(a.get("published_at"), a.get("headline") or "",
+                                         (a.get("summary") or "")[:400] or None, a.get("source_url"),
+                                         src, "news", 2 if ESTABLISHED_PRESS.search(src + " " + (a.get("source_url") or "")) else 3))
+    fin.evidence = _dedupe(fin.evidence)
+    fin.sources = log
+    return fin
+
+
+def _abs_url(u: Optional[str]) -> Optional[str]:
+    if u and u.startswith("/"):
+        return "https://www.screener.in" + u
+    return u
+
+
+def _dedupe(items: List[EvidenceItem]) -> List[EvidenceItem]:
+    seen, out = set(), []
+    for it in items:
+        key = re.sub(r"\W+", "", (it.title or "").lower())[:80]
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(it)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Sector grouping -- decides which checks apply and which guardrails are used
+# ---------------------------------------------------------------------------
+
+def sector_group(fin: Fin) -> str:
+    text = " ".join(filter(None, [fin.sector, fin.industry])).lower()
+    if fin.pnl is not None and fin.pnl.has("Financing Profit", "Financing Margin %"):
+        return "financial"
+    if re.search(r"\bbank|nbfc|non[- ]bank|financ(e|ial services)|lending|credit services|insurance|housing finance|asset management|capital markets", text):
+        return "financial"
+    if re.search(r"construct|infra|epc|engineering|capital goods|defen[cs]e|railway", text):
+        return "epc"
+    if re.search(r"information technology|software|\bit\b|it services|technology services", text):
+        return "it"
+    if re.search(r"real estate|realty|property", text):
+        return "realestate"
+    return "default"
+
+
+# ---------------------------------------------------------------------------
+# Layers 3-7
+# ---------------------------------------------------------------------------
+
+def run_checks(fin: Fin, group: str) -> Dict[str, Dict[str, Any]]:
+    ctx = C.Ctx(fin, group)
+    results: Dict[str, Dict[str, Any]] = {}
+    for chk in C.REGISTRY:
+        base = {"id": chk.id, "category": chk.category, "name": chk.name, "formula": chk.formula}
+        if (chk.not_for and group in chk.not_for) or (chk.only_for and group not in chk.only_for):
+            results[chk.id] = {**base, **C.res(C.NA, explanation=f"Not meaningful for a {_GROUP_LABEL[group]} business model.")}
+            continue
+        if fin.pnl is None and chk.id not in _NO_STATEMENTS_OK:
+            out = C.not_testable("No financial statements could be retrieved for this company.", "Annual financial statements")
+        else:
+            try:
+                out = chk.fn(ctx)
+            except Exception as e:
+                print(f"[forensics] {chk.id} crashed: {e}\n{traceback.format_exc()}")
+                out = C.not_testable(f"The calculation failed on this company's data ({type(e).__name__}).", "Clean statement data")
+        results[chk.id] = {**base, **out}
+    return results
+
+
+_NO_STATEMENTS_OK = {"C09", "C34", "C35", "C57", "C59", "C60", "C64", "C65", "C67", "C70", "C73", "C75", "C77", "C78",
+                     "C79", "C80", "C86", "C87", "C88", "C89", "C90"}
+_GROUP_LABEL = {"financial": "lender / insurer", "epc": "EPC / infrastructure", "it": "IT services",
+                "realestate": "real estate", "default": "this"}
+
+SEV_RANK = {C.CRITICAL: 4, C.RED: 3, C.AMBER: 2}
+CONF_RANK = {"High": 1.0, "Medium": 0.8, "Low": 0.55}
+
+
+def rank_flags(results: Dict[str, Dict[str, Any]], pats: List[Dict[str, Any]], limit: int = 10) -> List[Dict[str, Any]]:
+    in_pattern = {m for p in pats for m in p["members"]}
+    flagged = [r for r in results.values() if r["status"] in SEV_RANK]
+
+    def key(r):
+        persistent = 0.3 if r.get("trend") == "Deteriorating" else 0
+        return (SEV_RANK[r["status"]] * CONF_RANK.get(r.get("confidence") or "Low", 0.55)
+                + (0.6 if r["id"] in in_pattern else 0) + persistent + P.WEIGHTS[r["category"]] / 100)
+    return sorted(flagged, key=key, reverse=True)[:limit]
+
+
+def growth_view(results: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    ids = ["C01", "C41", "C45", "C46", "C81", "C83", "C85", "C14"]
+    rows = [results[i] for i in ids if i in results and results[i]["status"] not in (C.NT, C.NA)]
+    if not rows:
+        return {"label": None, "basis": [], "reasoning": "Not enough data to judge growth quality."}
+    bad = sum(1 for r in rows if r["status"] in (C.RED, C.CRITICAL))
+    amber = sum(1 for r in rows if r["status"] == C.AMBER)
+    c01 = results.get("C01", {})
+    shrinking = c01.get("value_num") is not None and c01["value_num"] < 0
+    if shrinking and bad:
+        label = "Deteriorating"
+    elif bad >= 2:
+        label = "Weak"
+    elif bad == 1 or amber >= 3:
+        label = "Mixed"
+    elif amber:
+        label = "Positive but with risks"
+    else:
+        label = "Strong"
+    return {"label": label, "basis": [{"id": r["id"], "name": r["name"], "status": r["status"], "value": r["value"]} for r in rows]}
+
+
+def run(ticker: str, sector_hint: Optional[str] = None, company_hint: Optional[str] = None) -> Dict[str, Any]:
+    started = datetime.now(timezone.utc)
+    raw, log = gather(ticker)
+    fin = build_fin(ticker, raw, log, sector_hint)
+    fin.name = fin.name or company_hint
+    group = sector_group(fin)
+    results = run_checks(fin, group)
+    pats = P.detect(results)
+    sc = P.score(results)
+    top = rank_flags(results, pats)
+    ctx = C.Ctx(fin, group)
+    models = M.all_models(ctx)
+    growth = growth_view(results)
+    counts = {s: sum(1 for r in results.values() if r["status"] == s) for s in (C.CRITICAL, C.RED, C.AMBER, C.GREEN, C.NT, C.NA)}
+
+    timeline = sorted([e.as_dict() for e in fin.evidence if e.date and e.kind != "concall"],
+                      key=lambda e: str(e["date"]), reverse=True)[:25]
+    latest_fy = fin.pnl.periods[-1] if fin.pnl and fin.pnl.periods else None
+    latest_q = fin.quarters.periods[-1] if fin.quarters and fin.quarters.periods else None
+
+    report: Dict[str, Any] = {
+        "engine_version": ENGINE_VERSION,
+        "company": {"ticker": fin.ticker, "name": fin.name, "sector": fin.sector, "industry": fin.industry,
+                    "group": group, "group_label": _GROUP_LABEL[group].capitalize() if group != "default" else "General / industrial",
+                    "market_cap_cr": None if fin.market_cap_cr is None else round(fin.market_cap_cr),
+                    "currency_unit": "₹ Cr" if fin.indian else "millions"},
+        "period": {"latest_annual": latest_fy, "latest_quarter": latest_q, "basis": fin.basis,
+                   "years_of_history": fin.pnl.n if fin.pnl else 0,
+                   "quarters_of_history": fin.quarters.n if fin.quarters else 0},
+        "retrieved_at": started.isoformat(),
+        "score": sc,
+        "counts": counts,
+        "patterns": pats,
+        "top_flags": [r["id"] for r in top],
+        "checks": [results[c.id] for c in C.REGISTRY],
+        "categories": [{"key": k, "label": l} for k, l in C.CATEGORIES],
+        "models": models,
+        "growth": growth,
+        "timeline": timeline,
+        "sources": log,
+        "documents": {"annual_reports": [{**d, "url": _abs_url(d.get("url"))} for d in fin.annual_reports[:5]],
+                      "credit_ratings": fin.credit_ratings[:5]},
+        "evidence_screened": len(fin.evidence),
+        "steps": _steps(fin, results, pats, sc, log),
+        "disclaimer": ("Screening and investigative intelligence from public data. Not a statutory audit, an assurance opinion or a "
+                       "finding of fraud. Flags mark what to investigate; keyword-screened items mean a source mentions a topic, "
+                       "not that it happened."),
+    }
+    report["narrative"] = narrative.write(report, results)
+    report["duration_s"] = round((datetime.now(timezone.utc) - started).total_seconds(), 1)
+    return report
+
+
+SOURCE_LABEL = {
+    "screener_consolidated": "Screener (consolidated)", "screener_standalone": "Screener (standalone)",
+    "yahoo": "Yahoo Finance", "news": "Yahoo + Google News", "drishti_concall": "Drishti concalls",
+    "drishti_events": "Drishti filings", "drishti_news": "Drishti news",
+}
+
+
+def _steps(fin: Fin, results, pats, sc, log) -> List[Dict[str, str]]:
+    ok = [SOURCE_LABEL.get(l["source"], l["source"]) for l in log if l["ok"]]
+    nt = sum(1 for r in results.values() if r["status"] == C.NT)
+    na = sum(1 for r in results.values() if r["status"] == C.NA)
+    return [
+        {"step": "Collect", "detail": f"Pulled {len(ok)} of {len(log)} sources: {', '.join(ok) or 'none'}."},
+        {"step": "Normalise", "detail": (f"{fin.pnl.n if fin.pnl else 0} years of {fin.basis or 'no'} statements in ₹ Cr; "
+                                         f"{fin.y_bs.n if fin.y_bs else 0} years of line items; {len(fin.evidence)} filings, concall notes and articles.")},
+        {"step": "Calculate", "detail": f"{len(results) - nt - na} checks computed deterministically; {nt} not testable, {na} not applicable."},
+        {"step": "Detect anomalies", "detail": "Each metric compared with its own 3/5/10-year history and sector guardrails."},
+        {"step": "Correlate", "detail": f"{len(pats)} of {len(P.PATTERNS)} red-flag patterns triggered."},
+        {"step": "Score", "detail": f"Risk {sc['overall'] if sc['overall'] is not None else 'n/a'} / 100 on {sc['coverage_pct']}% evidence coverage."},
+        {"step": "Interpret", "detail": "CA-style commentary written only from the computed results and retrieved evidence."},
+    ]

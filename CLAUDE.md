@@ -113,6 +113,14 @@ Bullets, script and the two podcast voices all come from OpenRouter (`OPENROUTER
 Gemini Flash TTS, override with `BRIEF_TTS_MODEL`).
 A window with no new logs makes no brief and no AI call.
 
+Command Center > Forensics (`?view=forensics`) lists every covered stock with an empty report
+until someone presses Run Forensics. `POST /api/command-center/forensics/run` starts
+`backend/app/forensics` (90 deterministic checks + bank template over Screener, Yahoo, Drishti
+and news; correlated patterns; explainable 0-100 score; LLM write-up via `OPENROUTER_API_KEY`,
+override with `FORENSICS_MODEL`). It writes `cc_forensic_reports` with the caller's own token,
+so RLS scopes it -- needs `database/migration_command_center_forensics.sql`. Formulas live in
+`forensics/calc.py` and `forensics/checks.py`; never let the LLM compute a number.
+
 Optional: `DRISHTI_API_KEY` (Fly secret). Feeds the Thinking Board's concall, announcements,
 news and results connectors (`backend/app/research_sources.py`). Without it those fall back to
 Screener.in / Yahoo. `/api/board/sources/*` is the one FastAPI route that verifies the caller's

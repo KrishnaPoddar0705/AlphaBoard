@@ -14,6 +14,8 @@ import MatrixView from '@/components/command-center/matrix/MatrixView'
 
 // Lazy: the editor (TipTap/ProseMirror) and its charts only download when the tab opens.
 const ThinkingBoardView = lazy(() => import('@/components/command-center/thinking/ThinkingBoardView'))
+// Lazy: the forensic report UI is only needed on its own view.
+const ForensicsView = lazy(() => import('@/components/command-center/forensics/ForensicsView'))
 
 /**
  * The desk's research command centre.
@@ -44,7 +46,7 @@ export default function CommandCenter() {
     <div className={[
       'mx-auto w-full px-3 py-4 sm:px-5 sm:py-6',
       view === 'thinking' ? 'max-w-none'
-        : view === 'home' || view === 'board' || view === 'matrix' ? 'max-w-[1600px]' : 'max-w-7xl',
+        : view === 'home' || view === 'board' || view === 'matrix' || view === 'forensics' ? 'max-w-[1600px]' : 'max-w-7xl',
     ].join(' ')}>
       <CommandCenterChrome
         view={view}
@@ -55,6 +57,11 @@ export default function CommandCenter() {
       <SessionNotice />
 
       {view === 'home' && <HomeView onLog={openLog} onLogFor={openLogFor} />}
+      {view === 'forensics' && (
+        <Suspense fallback={<div className="h-64 animate-pulse rounded-md bg-[#EFE9DA]" />}>
+          <ForensicsView />
+        </Suspense>
+      )}
       {view === 'board' && <CoverageBoard onAdd={() => setAddOpen(true)} />}
       {view === 'matrix' && <MatrixView onAdd={() => setAddOpen(true)} />}
       {view === 'thinking' && (
