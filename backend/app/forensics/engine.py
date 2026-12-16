@@ -180,55 +180,88 @@ def _yahoo_has(symbol: str) -> bool:
         return False
 
 
+MAX_NAME_QUERIES = 6
+
+
 def resolve_listing(ticker: str, market: Optional[str], company_name: Optional[str],
                     progress: Optional["Progress"] = None) -> Tuple[Dict[str, Any], List[str]]:
-    """Each source's own key for this company. Screener first (primary statements),
-    then Yahoo (prices, fallback statements). Probe fetches are cached, so gather()
-    reuses them."""
+    """Each source's own key for this company.
+
+    1. The ticker as typed: Screener page, then Yahoo .NS / .BO / -SM.NS / -SM.BO.
+    2. If either is still missing, search by name (company name, the ticker split into
+       words, the ticker cut back a letter at a time) on Screener and Yahoo, keeping only
+       plausible hits, until a source with statements answers.
+    3. A symbol one source confirms is tried on the other (Yahoo's LEAPIND.NS -> Screener
+       LEAPIND), so one good search resolves all three. Drishti keys on that symbol.
+    Probe fetches are cached, so gather() reuses them.
+    """
     from . import resolve as R
     tried: List[str] = []
     note = (lambda m: progress.step("resolve", "running", m)) if progress else (lambda m: None)
+    us = R.is_us(ticker, market)
+    found: Dict[str, Optional[str]] = {"screener": None, "yahoo": None}
 
-    screener_code: Optional[str] = None
-    if not R.is_us(ticker, market):
-        for search in (False, True):
-            for code in R.screener_candidates(ticker, company_name, search):
-                if f"screener:{code}" in tried:
-                    continue
-                tried.append(f"screener:{code}")
-                note(f"Screener: trying {code}")
-                if _screener_has(code):
-                    screener_code = code
+    def try_screener(code: str) -> bool:
+        if found["screener"] or us or not code or f"screener:{code}" in tried:
+            return bool(found["screener"])
+        tried.append(f"screener:{code}")
+        note(f"Screener: trying {code}")
+        if _screener_has(code):
+            found["screener"] = code
+        return bool(found["screener"])
+
+    def try_yahoo(sym: str) -> bool:
+        if found["yahoo"] or not sym or f"yahoo:{sym}" in tried:
+            return bool(found["yahoo"])
+        tried.append(f"yahoo:{sym}")
+        note(f"Yahoo: trying {sym}")
+        if _yahoo_has(sym):
+            found["yahoo"] = sym
+        return bool(found["yahoo"])
+
+    def cross() -> None:
+        # One confirmed symbol is the best guess for the other source.
+        if found["screener"] and not found["yahoo"] and not found["screener"].isdigit():
+            for y in R.yahoo_candidates(found["screener"], market):
+                if try_yahoo(y):
                     break
-            if screener_code:
-                break
+        if found["yahoo"] and not found["screener"]:
+            try_screener(R.clean(found["yahoo"])["base"])
 
-    yahoo: Optional[str] = None
-    ys = R.yahoo_candidates(ticker, market)
-    if screener_code and not screener_code.isdigit():
-        ys = list(dict.fromkeys(R.yahoo_candidates(screener_code + ".NS", market) + ys))
-    for search in (False, True):
-        if search and not R.is_us(ticker, market):
-            for q in dict.fromkeys(filter(None, [company_name, R.clean(ticker)["base"]])):
+    for code in R.screener_candidates(ticker, company_name, False):
+        try_screener(code)
+    for y in R.yahoo_candidates(ticker, market):
+        if try_yahoo(y):
+            break
+    cross()
+
+    if not us and not (found["screener"] and found["yahoo"]):
+        for q in R.name_queries(ticker, company_name)[:MAX_NAME_QUERIES]:
+            note(f"Searching '{q}'")
+            if not found["screener"]:
+                for code in R.screener_search(q, ticker, company_name):
+                    if try_screener(code):
+                        break
+            if not found["yahoo"]:
                 try:
-                    ys += [y for y in R.yahoo_search(q) if y not in ys]
+                    hits = R.yahoo_search(q, ticker, company_name)
                 except Exception as e:
                     print(f"[forensics] yahoo search {q!r} failed: {e}")
-        for y in ys:
-            if f"yahoo:{y}" in tried:
-                continue
-            tried.append(f"yahoo:{y}")
-            note(f"Yahoo: trying {y}")
-            if _yahoo_has(y):
-                yahoo = y
+                    hits = []
+                for y in hits:
+                    if try_yahoo(y):
+                        break
+            cross()
+            if found["screener"] and found["yahoo"]:
                 break
-        if yahoo or screener_code:  # statements found somewhere: no need to search Yahoo by name
-            break
 
-    ids = R.ids_for(yahoo or (ys[0] if ys else R.clean(ticker)["base"]), screener_code, ticker, market)
-    parts = [f"Screener {screener_code}" if screener_code else "Screener: not found",
-             f"Yahoo {yahoo}" if yahoo else "Yahoo: no statements"]
-    ids["via"] = " · ".join(parts) if (screener_code or yahoo) else "unresolved"
+    ys = R.yahoo_candidates(ticker, market)
+    yahoo = found["yahoo"] or (R.yahoo_candidates(found["screener"], market)[0] if found["screener"] and not found["screener"].isdigit()
+                               else ys[0] if ys else R.clean(ticker)["base"])
+    ids = R.ids_for(yahoo, found["screener"], ticker, market)
+    parts = [f"Screener {found['screener']}" if found["screener"] else "Screener: not found",
+             f"Yahoo {found['yahoo']}" if found["yahoo"] else "Yahoo: no statements"]
+    ids["via"] = " · ".join(parts) if (found["screener"] or found["yahoo"]) else "unresolved"
     return ids, tried
 
 
