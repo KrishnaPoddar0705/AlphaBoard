@@ -13,6 +13,11 @@
  * data-tint   the orb's ink
  * data-dots, data-dot-size   density over the 64px preset (default 8 and 0.4)
  * data-hold, data-fade       seconds each state holds and crossfades (default 7 and 1.6)
+ * data-plane="off"           no ring plane: the orb alone, centred, over a soft glow
+ * data-scale                 with the plane off, the orb's size as a share of the short side
+ *
+ * driveOrb(host, pos) hands the state to the page instead of the clock: pos 1.5 is halfway
+ * from the second state to the third (the lifecycle stage scrubs it with the scroll).
  *
  * Decorative: the element holds no content and is aria-hidden. Without JS or canvas the
  * dark field behind it simply shows. Reduced motion paints one still frame. Each scene
@@ -62,6 +67,12 @@ function densify(opts: Opts, count: number, radius: number): Opts {
 }
 
 
+/** States the page drives (see driveOrb); absent hosts cycle on the clock. */
+const driven = new WeakMap<HTMLElement, number>();
+export function driveOrb(host: HTMLElement, pos: number | null): void {
+  if (pos == null) driven.delete(host); else driven.set(host, pos);
+}
+
 interface Scene { draw: (t: number) => void; resize: () => void }
 
 /** One orb state, resolved and densified for a large canvas. */
@@ -91,6 +102,8 @@ function scene(host: HTMLElement): Scene | null {
   const baseSize = Number(host.dataset.dotSize || 0.4);
   const hold = Number(host.dataset.hold || HOLD);
   const fadeFor = Number(host.dataset.fade || FADE);
+  const plane = host.dataset.plane !== 'off';
+  const scale = Number(host.dataset.scale || 0.56);
 
   let looks: Look[] = [];
   const build = (small: boolean) => {
@@ -154,10 +167,55 @@ function scene(host: HTMLElement): Scene | null {
     }
   };
 
+  /** Which state holds now and how far into the crossfade to the next: the page's, or the clock's. */
+  const phase = (t: number) => {
+    const pos = driven.get(host);
+    if (pos != null) {
+      const p = Math.max(0, Math.min(looks.length - 1, pos));
+      const cur = Math.min(looks.length - 1, Math.floor(p));
+      return { cur, mix: p - cur };
+    }
+    const cycle = hold + fadeFor;
+    const at = t / cycle;
+    const into = (at - Math.floor(at)) * cycle;
+    return { cur: Math.floor(at) % looks.length, mix: looks.length > 1 && into > hold ? (into - hold) / fadeFor : 0 };
+  };
+
+  const paintOrb = (size: number, t: number) => {
+    const { cur, mix } = phase(t);
+    const ease = mix * mix * (3 - 2 * mix);
+    const paintLook = (l: Look, alpha: number) => {
+      if (alpha <= 0.001) return;
+      ctx.globalAlpha = alpha;
+      paintFrame(ctx, l.frame(size, t * l.speed * 0.55, l.opts as never), true, tint);
+      ctx.globalAlpha = 1;
+    };
+    paintLook(looks[cur], 1 - ease);
+    if (ease > 0) paintLook(looks[(cur + 1) % looks.length], ease);
+  };
+
+  /** No plane: the orb centred over a soft glow of its own tint. */
+  const solo = (t: number) => {
+    const cx = w / 2, cy = h / 2;
+    const size = Math.min(w, h) * scale;
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, size * 0.95);
+    glow.addColorStop(0, css(tint, 0.16));
+    glow.addColorStop(0.5, css(tint, 0.05));
+    glow.addColorStop(1, css(tint, 0));
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(cx - size / 2, cy - size / 2);
+    paintOrb(size, t);
+    ctx.restore();
+  };
+
   const draw = (t: number) => {
     if (!w || !h) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
+
+    if (!plane) { solo(t); return; }
 
     // The plane: centre on the horizon, rings flattened by the viewing angle.
     const cx = w / 2;
@@ -184,21 +242,7 @@ function scene(host: HTMLElement): Scene | null {
     const size = Math.min(h * 0.78, w * 0.62, 560);
     ctx.save();
     ctx.translate(cx - size / 2, cy - size * 0.93);
-    // Which state holds now, and how far into the crossfade to the next one.
-    const cycle = hold + fadeFor;
-    const at = t / cycle;
-    const cur = Math.floor(at) % looks.length;
-    const into = (at - Math.floor(at)) * cycle;
-    const mix = looks.length > 1 && into > hold ? (into - hold) / fadeFor : 0;
-    const ease = mix * mix * (3 - 2 * mix);
-    const paintLook = (l: Look, alpha: number) => {
-      if (alpha <= 0.001) return;
-      ctx.globalAlpha = alpha;
-      paintFrame(ctx, l.frame(size, t * l.speed * 0.55, l.opts as never), true, tint);
-      ctx.globalAlpha = 1;
-    };
-    paintLook(looks[cur], 1 - ease);
-    if (ease > 0) paintLook(looks[(cur + 1) % looks.length], ease);
+    paintOrb(size, t);
     ctx.restore();
 
     ringPass(cx, cy, reach, inner, flat, t, 'near');

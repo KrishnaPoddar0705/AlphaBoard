@@ -79,7 +79,7 @@ self-hosted (the type slot was overridden to the product's family; `ibm-plex-san
   chapters (they read badly on paper). Each pauses off-screen. The house style's no-glow rule is
   waived for these at the client's request.
 - **Night and the thinking orbs:** `.chapter--night` (`--field-night`) is used four times: the
-  hero's stage, the lifecycle (Lifecycle.astro, hairline SVG figures in LifecycleFig.astro), the Forensics chapter on the home page and the footer. Its accents are the Forensics risk bands (`--signal` red,
+  hero's stage, the lifecycle (Lifecycle.astro: a sticky stage scrubbed by GSAP ScrollTrigger in lib/lifecycle.ts, the orb driven by scroll through driveOrb), the Forensics chapter on the home page and the footer. Its accents are the Forensics risk bands (`--signal` red,
   `--signal-2` amber, paper, `--steel` blue). `src/lib/orbs.ts` draws the app's own loading orb
   (`thinking-orbs`, vanilla `thinking-orbs/engine`, no React shipped) large and tinted over a plane
   of dotted rings, on `[data-orb]` (a comma list of states cycles with a crossfade, `data-hold` /
