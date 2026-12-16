@@ -42,6 +42,8 @@ CREATE INDEX IF NOT EXISTS cc_forensic_reports_org ON public.cc_forensic_reports
 
 ALTER TABLE public.cc_forensic_reports ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.cc_forensic_reports FROM PUBLIC, anon;
+-- Supabase's default privileges grant authenticated everything; keep only what the policies cover.
+REVOKE DELETE, TRUNCATE, REFERENCES, TRIGGER ON public.cc_forensic_reports FROM authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.cc_forensic_reports TO authenticated;
 GRANT ALL ON public.cc_forensic_reports TO service_role;
 
