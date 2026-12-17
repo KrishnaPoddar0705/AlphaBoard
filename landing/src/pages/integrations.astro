@@ -11,7 +11,7 @@ const order = { Live: 0, Beta: 1, Roadmap: 2 } as const;
 const sorted = [...CONNECTORS].sort((a, b) => order[a.status] - order[b.status]);
 ---
 <Base
-  title="Connectors: NSE, BSE, SEBI filings, broker research, WhatsApp and more"
+  title="Connectors: NSE, BSE, SEBI and broker research"
   description={`AlphaBoard connectors for Indian investment teams: ${live} live today, including NSE and BSE prices, Indian market news, WhatsApp and broker report PDFs, with NSE/BSE announcements, SEBI filings, concall transcripts, Screener.in, Trendlyne, Bloomberg and an MCP server on the roadmap.`}
   schema={[breadcrumbs([{ name: 'AlphaBoard', path: '/' }, { name: 'Connectors', path: '/integrations' }])]}
 >

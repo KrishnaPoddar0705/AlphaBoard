@@ -35,7 +35,10 @@ const mdMirror = allPages().some((p) => p.path === pagePath) ? (pagePath === '/'
     {mdMirror && <link rel="alternate" type="text/markdown" href={mdMirror} title="Markdown version for agents" />}
     {noindex && <meta name="robots" content="noindex" />}
     <meta name="theme-color" content="#f1eee0" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
     <link rel="sitemap" href="/sitemap-index.xml" />
 
     <meta property="og:type" content="website" />
