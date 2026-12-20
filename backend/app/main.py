@@ -3351,6 +3351,16 @@ def cc_run_forensics(body: _ForensicsRequest, request: Request, user_id: str = D
 from . import stock_profile as _stock_profile
 
 
+from . import stock_search as _stock_search
+
+
+@app.get("/api/stocks/search")
+def stocks_search(q: str = Query(..., min_length=1, max_length=80), user_id: str = Depends(require_supabase_user)):
+    """Real listings only, from a name, ticker, BSE code or misspelling (app/stock_search.py)."""
+    enforce_rate_limit(f"stock-search:{user_id}", limit=90, window=60)
+    return _stock_search.search(q)
+
+
 @app.get("/api/command-center/stock-profile")
 def cc_stock_profile(symbol: str = Query(..., min_length=1, max_length=40), name: str = Query("", max_length=160),
                      user_id: str = Depends(require_supabase_user)):

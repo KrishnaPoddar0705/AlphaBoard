@@ -1,14 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Loader2, Search } from 'lucide-react'
 import { ThinkingOrb } from 'thinking-orbs'
-import { searchStocks, marketErrorMessage } from '@/lib/api'
-import { useAddCoverage } from '@/hooks/commandCenter/useCoverage'
 import { useRunForensics } from '@/hooks/commandCenter/useForensics'
-import { getStockProfile, type ForensicRow } from '@/lib/commandCenter/forensics'
-import { deskSectorFor, sectorOptions } from '@/lib/commandCenter/sectors'
+import { useAddListedStock, useListedSearch } from '@/hooks/commandCenter/useListedStock'
+import type { ForensicRow } from '@/lib/commandCenter/forensics'
+import { coveredFor, type Listing } from '@/lib/commandCenter/listed'
+import { sectorOptions } from '@/lib/commandCenter/sectors'
 import type { CoverageBoardRow } from '@/lib/commandCenter/types'
-
-interface Hit { symbol: string; name: string; market: string }
 
 interface Props {
   stocks: CoverageBoardRow[]
@@ -18,75 +16,38 @@ interface Props {
   compact?: boolean
 }
 
-const DEBOUNCE_MS = 250
-const UNCLASSIFIED = 'Unclassified'
-
 /**
- * The way into Forensics: search any listed company. A stock the desk already tracks
- * opens (and runs, if it never has); one it does not is added to coverage first, with its
- * sector looked up (Screener's industry tags, else Yahoo, matched to the desk's own
- * sectors), then the run starts. One step from a name to a report.
+ * The way into Forensics: search any listed company, by name, ticker, BSE code or a
+ * misspelling (backend/app/stock_search.py). A stock the desk already tracks opens (and
+ * runs, if it never has); one it does not is added to coverage first, with its sector
+ * looked up and matched to the desk's own sectors, then the run starts.
  */
 export default function ForensicsSearch({ stocks, byCoverage, onOpen, compact = false }: Props) {
   const [query, setQuery] = useState('')
-  const [hits, setHits] = useState<Hit[]>([])
-  const [searching, setSearching] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
   const [working, setWorking] = useState<string | null>(null)
-  const abortRef = useRef<AbortController | null>(null)
-  const addCoverage = useAddCoverage()
+  const { hits, corrected, searching, error: searchError } = useListedSearch(query)
+  const addListed = useAddListedStock()
   const run = useRunForensics()
-
-  const covered = useMemo(() => new Map(stocks.map((s) => [s.ticker.toUpperCase(), s])), [stocks])
   const deskSectors = useMemo(() => sectorOptions(stocks), [stocks])
+  const error = failed ?? searchError
 
-  useEffect(() => {
-    const term = query.trim()
-    if (term.length < 2) { setHits([]); setSearching(false); return }
-    setSearching(true)
-    const timer = setTimeout(async () => {
-      abortRef.current?.abort()
-      const ctrl = new AbortController()
-      abortRef.current = ctrl
-      try {
-        const data = (await searchStocks(term, ctrl.signal)) as Hit[]
-        if (ctrl.signal.aborted) return
-        setHits((data ?? []).slice(0, 8))
-        setError(null)
-      } catch (err) {
-        if (ctrl.signal.aborted) return
-        const message = marketErrorMessage(err)
-        if (message) { setHits([]); setError(message) }
-      } finally {
-        if (!ctrl.signal.aborted) setSearching(false)
-      }
-    }, DEBOUNCE_MS)
-    return () => clearTimeout(timer)
-  }, [query])
-
-  const pick = async (hit: Hit) => {
-    setError(null)
-    const known = covered.get(hit.symbol.toUpperCase())
+  const pick = async (hit: Listing) => {
+    setFailed(null)
+    const known = coveredFor(hit, stocks)
     try {
       if (known) {
         if (!byCoverage.get(known.id)) await run.mutateAsync(known.id)
         onOpen(known.ticker)
       } else {
-        setWorking(`Looking up ${hit.name || hit.symbol}'s sector…`)
-        const profile = await getStockProfile(hit.symbol, hit.name).catch(() => null)
-        const sector = deskSectorFor([profile?.sector, profile?.industry], deskSectors) || UNCLASSIFIED
-        setWorking(`Adding ${hit.symbol} to coverage under ${sector}…`)
-        const row = await addCoverage.mutateAsync({
-          ticker: hit.symbol, company_name: profile?.name || hit.name, market: hit.market, sector,
-        })
+        const row = await addListed.add(hit, deskSectors, { onStep: setWorking })
         setWorking(`Starting forensics on ${row.ticker}…`)
         await run.mutateAsync(row.id)
         onOpen(row.ticker)
       }
       setQuery('')
-      setHits([])
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not start the report.')
+      setFailed(err instanceof Error ? err.message : 'Could not start the report.')
     } finally {
       setWorking(null)
     }
@@ -98,11 +59,14 @@ export default function ForensicsSearch({ stocks, byCoverage, onOpen, compact = 
   const results = (hits.length > 0 || error || working) && (
     <>
       {working && <p className="px-4 py-3 font-mono text-[11.5px] text-[#2C4F7C]">{working}</p>}
+      {corrected && !working && hits.length > 0 && (
+        <p className="border-b border-[#EFE9DA] px-4 py-2 font-mono text-[10.5px] text-[#6F6A60]">Showing results for <span className="text-[#1C1B17]">{corrected}</span></p>
+      )}
       {error && <p className="px-4 py-3 font-mono text-[11.5px] text-[#B23B2A]">{error}</p>}
       {!working && hits.length > 0 && (
         <ul role="listbox" aria-label="Stocks found" className="py-1">
           {hits.map((h) => {
-            const known = covered.get(h.symbol.toUpperCase())
+            const known = coveredFor(h, stocks)
             const row = known ? byCoverage.get(known.id) : undefined
             return (
               <li key={h.symbol}>
@@ -110,7 +74,7 @@ export default function ForensicsSearch({ stocks, byCoverage, onOpen, compact = 
                   className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-[#F4EFE3]">
                   <span className="min-w-0">
                     <span className="block font-mono text-[12px] font-semibold text-[#1C1B17]">{h.symbol}</span>
-                    <span className="block truncate font-mono text-[11px] text-[#6F6A60]">{h.name}</span>
+                    <span className="block truncate font-mono text-[11px] text-[#6F6A60]">{h.name} · {h.market}</span>
                   </span>
                   <span className={`flex-none rounded-full px-2 py-0.5 font-mono text-[10px] ${known ? 'bg-[#EFE9DA] text-[#3F3C35]' : 'bg-[#1C1B17] text-[#F7F2E6]'}`}>
                     {known ? (row?.status === 'ready' ? 'Open report' : 'Tracked · run') : 'Add & run'}

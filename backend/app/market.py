@@ -135,8 +135,9 @@ def search_stocks(query: str) -> List[Dict[str, str]]:
     # Try Yahoo Finance search first (works for both US and Indian stocks)
     try:
         # Yahoo Finance search endpoint
-        search_url = f"https://query1.finance.yahoo.com/v1/finance/search?q={clean_query}&quotesCount=15&newsCount=0"
-        response = httpx.get(search_url, timeout=_SEARCH_TIMEOUT)
+        # params, not an f-string: "LARSEN & TOUBRO" otherwise reaches Yahoo as "LARSEN ".
+        response = httpx.get("https://query1.finance.yahoo.com/v1/finance/search",
+                             params={"q": clean_query, "quotesCount": 15, "newsCount": 0}, timeout=_SEARCH_TIMEOUT)
         if response.status_code == 200:
             data = response.json()
             quotes = data.get("quotes", [])
