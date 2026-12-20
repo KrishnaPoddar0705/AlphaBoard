@@ -18,6 +18,7 @@ import PublishToLogDialog from './PublishToLogDialog'
 import { useAutosave, readLocalDraft } from './useAutosave'
 import { useCanvasLayout } from './useCanvasLayout'
 import { exportNoteAsPdf } from './exportPdf'
+import { registerNote } from '@/lib/voice/noteBridge'
 
 interface Props {
   boardId: string
@@ -72,6 +73,13 @@ function LoadedNote({ board, coverage, folderName, compact, onOpenTree }: Props 
   const { status, schedule, flush } = useAutosave(board.id)
 
   const ticker = coverage?.ticker ?? null
+
+  // The voice assistant writes into the open note through its editor (lib/voice/noteBridge.ts).
+  useEffect(() => {
+    if (!editor) return
+    registerNote({ editor, boardId: board.id, ticker })
+    return () => registerNote(null)
+  }, [editor, board.id, ticker])
 
   const onDocChange = useCallback((next: DocNode) => {
     setDoc(next)

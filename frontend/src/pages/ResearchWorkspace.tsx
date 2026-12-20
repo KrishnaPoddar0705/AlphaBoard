@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, FolderTree } from 'lucide-react';
@@ -115,6 +115,21 @@ export default function ResearchWorkspace() {
     if (docId) patch({ doc: null, page: null, find: null });
     chat.ask(q, scope);
   };
+  // A voice command arrives as ?ask=<question> or ?search=<words> (lib/voice): run it once,
+  // then drop it from the URL so a reload doesn't ask again.
+  const voiceAsk = params.get('ask');
+  const voiceSearch = params.get('search');
+  const handledVoice = useRef<string | null>(null);
+  useEffect(() => {
+    const key = voiceAsk ? `ask:${voiceAsk}` : voiceSearch ? `search:${voiceSearch}` : null;
+    if (!key || handledVoice.current === key) return;
+    handledVoice.current = key;
+    if (voiceAsk) ask(voiceAsk);
+    else if (voiceSearch) { setMode('search'); onQuery(voiceSearch); }
+    patch({ ask: null, search: null });
+    // ask/onQuery/patch are recreated each render; the URL value is what matters here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voiceAsk, voiceSearch]);
   const askAbout = (r: ChatReport) => { select([r.id], true); setFocusSignal((n) => n + 1); };
   const goHome = () => { chat.reset(); patch({ chat: null, doc: null, page: null, find: null }); setShowResults(false); };
   const openChat = (id: string) => { chat.reset(); patch({ chat: id, doc: null, page: null, find: null }); setShowResults(false); setTreeOpen(false); };

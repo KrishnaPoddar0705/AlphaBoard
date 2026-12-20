@@ -14,6 +14,7 @@ import { Search } from "lucide-react"
 import { useSearch } from "@/contexts/SearchContext"
 import { searchStocks, marketErrorMessage } from "@/lib/api"
 import { useDebounce } from "@/hooks/useDebounce"
+import VoiceAssistantGate from "@/components/voice/VoiceAssistant"
 
 interface SearchResult {
     symbol: string
@@ -119,6 +120,8 @@ export default function LayoutV2() {
                 <div className="flex flex-1 flex-col overflow-auto">
                     <Outlet />
                 </div>
+                {/* Floating mic for voice commands; renders only when signed in. */}
+                <VoiceAssistantGate />
             </SidebarInset>
         </SidebarProvider>
     )

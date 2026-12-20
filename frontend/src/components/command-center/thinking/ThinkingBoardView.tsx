@@ -46,6 +46,13 @@ export default function ThinkingBoardView() {
   const moveBoard = useMoveBoard()
   const folderOps = useFolderMutations()
   const [pickerOpen, setPickerOpen] = useState(() => startFor === 'pick')
+  // ?new=pick can also arrive while the board is already open (a voice command), which
+  // the initial state above would miss. Adjusted during render, not in an effect.
+  const [seenStartFor, setSeenStartFor] = useState(startFor)
+  if (startFor !== seenStartFor) {
+    setSeenStartFor(startFor)
+    if (startFor === 'pick') setPickerOpen(true)
+  }
   const [treeOpen, setTreeOpen] = useState(false)
   const [confirm, setConfirm] = useState<Confirm>(null)
   const [treeCollapsed, setTreeCollapsed] = useState(readCollapsed)

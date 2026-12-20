@@ -3342,3 +3342,22 @@ def cc_run_forensics(body: _ForensicsRequest, request: Request, user_id: str = D
     enforce_rate_limit(f"forensics:{user_id}", limit=6, window=600)
     token = (request.headers.get("authorization") or "").partition(" ")[2]
     return _forensics.start(str(body.coverage_id), token, user_id)
+
+
+# ---------------------------------------------------------------------------
+# Voice assistant fallback (app/voice.py): maps a spoken command the browser's fast path
+# could not place to one structured action. Returns the action only -- the browser runs
+# it as the signed-in user, and confirms any write on screen first. Authenticated and
+# rate limited because each call is an OpenRouter request.
+# ---------------------------------------------------------------------------
+from . import voice as _voice
+
+
+@app.post("/api/voice/interpret")
+def voice_interpret(body: _voice.VoiceRequest, user_id: str = Depends(require_supabase_user)):
+    enforce_rate_limit(f"voice:{user_id}", limit=20, window=60,
+                       detail="Too many voice commands in a minute. Give it a moment.")
+    try:
+        return _voice.interpret(body)
+    except _voice.VoiceUnavailable as e:
+        raise HTTPException(status_code=503, detail=str(e))

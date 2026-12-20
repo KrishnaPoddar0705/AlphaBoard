@@ -55,10 +55,13 @@ def require_supabase_user(request: Request) -> str:
 _RATE: Dict[str, list] = {}
 
 
-def enforce_rate_limit(user_id: str, limit: int = 60, window: int = 60) -> None:
+def enforce_rate_limit(
+    user_id: str, limit: int = 60, window: int = 60,
+    detail: str = "Too many data pulls in a minute. Give it a moment.",
+) -> None:
     now = time.time()
     hits = [t for t in _RATE.get(user_id, []) if t > now - window]
     if len(hits) >= limit:
-        raise HTTPException(status_code=429, detail="Too many data pulls in a minute. Give it a moment.")
+        raise HTTPException(status_code=429, detail=detail)
     hits.append(now)
     _RATE[user_id] = hits
