@@ -88,6 +88,7 @@ export interface AnalyticsEvents {
     pushed_to_admin: boolean
   }
   cc_entry_pushed: { to_pm: boolean; to_admin: boolean }
+  cc_forensic_flag_acknowledged: { check_id: string; status: string; has_comment: boolean }
   cc_entry_deleted: Record<string, never>
   cc_comment_added: Record<string, never>
   cc_coverage_added: { ticker: string; sector: string }
