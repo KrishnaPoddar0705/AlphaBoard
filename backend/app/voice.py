@@ -25,8 +25,9 @@ from . import voice_actions
 from .llm import make_openai_client, trace
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-# Fast and cheap, with dependable tool calling; already used by takeaway_summary.py.
-DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
+# OpenAI's GPT-6 Luna: small, fast and cheap ($0.10 / $0.50 per million tokens on
+# OpenRouter), with tool calling. Override with VOICE_MODEL.
+DEFAULT_MODEL = "openai/gpt-6-luna"
 MODEL = os.getenv("VOICE_MODEL", DEFAULT_MODEL)
 # VOICE_DEBUG=1 logs each call's context summary and the model's raw answer (local use:
 # it prints what the user said).
