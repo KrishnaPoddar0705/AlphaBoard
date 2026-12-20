@@ -5,6 +5,7 @@ import MemoryFrag from './MemoryFrag.astro';
 import NeedsYouFrag from './NeedsYouFrag.astro';
 import WhatsAppFrag from './WhatsAppFrag.astro';
 import BoardMini from './BoardMini.astro';
+import ForensicsFrag from './ForensicsFrag.astro';
 
 interface Props { kind: Visual }
 const { kind } = Astro.props;
@@ -14,3 +15,4 @@ const { kind } = Astro.props;
 {kind === 'needs' && <NeedsYouFrag />}
 {kind === 'whatsapp' && <WhatsAppFrag />}
 {kind === 'board' && <BoardMini />}
+{kind === 'forensics' && <ForensicsFrag stack />}

@@ -8,7 +8,7 @@ export const organization = (): Json => ({
   '@id': abs('/#org'),
   name: SITE_NAME,
   url: SITE_URL,
-  logo: abs('/favicon.svg'),
+  logo: abs('/icon-512.png'),
   description: DEFAULT_DESCRIPTION,
   areaServed: { '@type': 'Country', name: 'India' },
   knowsAbout: [

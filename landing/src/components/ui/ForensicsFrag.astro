@@ -1,0 +1,136 @@
+---
+/**
+ * A Forensics report as the app draws it: the run checklist with its thinking orb, the
+ * 0-100 score and band, the 13 category scores, and the pattern that fired. Light, in the
+ * app's own colours. Sample data on a fictional company; the card says so.
+ *
+ * Without JS the run shows its finished state. With JS, the run replays each time the card
+ * comes into view: each check gets the small orb while it runs, then its status.
+ */
+import { SAMPLE, band } from '../../data/forensics';
+
+/** compact: the first six categories and no pattern; stack: one column, for narrow slots. */
+interface Props { compact?: boolean; stack?: boolean }
+const { compact = false, stack = false } = Astro.props;
+
+const STATUS: Record<string, string> = { RED: 'Red flag', AMBER: 'Watch' };
+/** The band's colour token, as the app colours a score. */
+const tone = (s: number | null) => `t-${band(s).toLowerCase().replace(' ', '-')}`;
+const cats = compact ? SAMPLE.categories.slice(0, 6) : SAMPLE.categories;
+const pct = Math.round((SAMPLE.tested / SAMPLE.applicable) * 100);
+---
+<div class:list={['fx ui-card', { compact, stack }]} data-ui data-forensics-run>
+  <div class="run">
+    <div class="head">
+      <span class="orb" data-orb-mini="solving" data-size="40" aria-hidden="true"></span>
+      <div>
+        <p class="t" data-run-title>Forensics complete for {SAMPLE.company}</p>
+        <p class="s">Illustrative report on a fictional company</p>
+      </div>
+    </div>
+    <ul class="checks">
+      {SAMPLE.run.map((c) => (
+        <li data-check data-status={c.status}>
+          <span class="mk" aria-hidden="true"><span class="mo" data-orb-mini="solving" data-size="20"></span></span>
+          <span class="nm"><span class="id">{c.id}</span> {c.name}</span>
+          <span class="st">{STATUS[c.status]}</span>
+        </li>
+      ))}
+    </ul>
+    <div class="score">
+      <p class:list={['n num', tone(SAMPLE.overall)]}>{SAMPLE.overall}</p>
+      <div>
+        <p class="b">{band(SAMPLE.overall)} risk</p>
+        <p class="s num">{SAMPLE.tested} of {SAMPLE.applicable} applicable checks tested ({pct}%)</p>
+      </div>
+    </div>
+    {!compact && (
+      <div class="pat">
+        <p class="pt">Pattern: {SAMPLE.pattern.title}</p>
+        <p class="pw">{SAMPLE.pattern.why}</p>
+        <ul class="pm">{SAMPLE.pattern.members.map((m) => <li>{m}</li>)}</ul>
+      </div>
+    )}
+  </div>
+
+  <div class="cats">
+    <p class="h">By category</p>
+    <ul>
+      {cats.map((c) => (
+        <li>
+          <span class="l">{c.label}</span>
+          <span class:list={['bar', tone(c.score)]} aria-hidden="true"><span style={`width:${c.score ?? 0}%`}></span></span>
+          <span class:list={['v num', tone(c.score)]}>{c.score ?? 'N/A'}</span>
+        </li>
+      ))}
+    </ul>
+  </div>
+</div>
+
+<style>
+  .fx {
+    display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 0;
+    background: var(--fx-card); color: var(--ink); overflow: hidden; text-align: left;
+  }
+  .run { padding: 24px; display: grid; gap: 20px; align-content: start; border-right: 1px solid var(--fx-line); }
+  .head { display: flex; gap: 16px; align-items: center; }
+  .orb { width: 40px; height: 40px; flex: none; }
+  .t { font-size: 15px; font-weight: 600; line-height: 1.3; }
+  .s { font-size: 13px; color: var(--fx-soft); line-height: 1.4; }
+  .checks { display: grid; gap: 4px; }
+  .checks li {
+    display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 12px; align-items: center;
+    padding: 8px 12px; border-radius: 8px; font-size: 13.5px; line-height: 1.3;
+    transition: background-color 300ms var(--ease);
+  }
+  .mk { width: 20px; height: 20px; display: grid; place-items: center; }
+  .mo { width: 20px; height: 20px; display: none; }
+  .mk::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: currentColor; }
+  .checks li[data-status='RED'] { --tone: var(--fx-high); }
+  .checks li[data-status='AMBER'] { --tone: var(--fx-elevated); }
+  .mk, .st { color: var(--tone); }
+  .id { color: var(--fx-soft); font-variant-numeric: tabular-nums; }
+  .st { font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: opacity 300ms var(--ease); }
+  /* JS states: pending rows wait as hollow rings, the running row gets the orb. */
+  .checks li.is-pending .mk::before { background: none; border: 2px solid var(--fx-line); width: 12px; height: 12px; }
+  .checks li.is-pending .nm { color: var(--fx-mute); }
+  .checks li.is-pending .st { opacity: 0; }
+  .checks li.is-running { background: var(--fx-run); }
+  .checks li.is-running .mk::before { display: none; }
+  .checks li.is-running .mo { display: block; }
+  .checks li.is-running .st { opacity: 0; }
+
+  .score { display: flex; gap: 16px; align-items: center; padding-top: 16px; border-top: 1px solid var(--fx-line); }
+  .score .n { font-family: var(--display); font-size: 64px; line-height: 0.9; letter-spacing: -0.03em; }
+  .b { font-size: 16px; font-weight: 600; }
+
+  .cats { padding: 24px; display: grid; gap: 12px; align-content: start; }
+  .h { font-size: 13px; color: var(--fx-soft); }
+  .cats > ul { display: grid; gap: 8px; }
+  .cats > ul > li { display: grid; grid-template-columns: minmax(0, 1fr) 72px 34px; gap: 12px; align-items: center; font-size: 13.5px; line-height: 1.25; }
+  .l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar { height: 6px; border-radius: 3px; background: var(--fx-track); overflow: hidden; }
+  .bar > span { display: block; height: 100%; border-radius: 3px; background: var(--tone); }
+  .t-high { --tone: var(--fx-high); } .t-elevated { --tone: var(--fx-elevated); } .t-moderate { --tone: var(--fx-moderate); }
+  .t-low { --tone: var(--fx-low); } .t-not-applicable { --tone: var(--fx-na); }
+  .n.num, .v { color: var(--tone); }
+  .v { text-align: right; font-weight: 600; }
+  .pat { margin-top: 2px; padding: 16px; border-radius: 8px; border: 1px solid var(--fx-pat-line); background: var(--fx-pat-bg); display: grid; gap: 8px; }
+  .pt { font-size: 14px; font-weight: 600; color: var(--fx-pat-ink); }
+  .pw { font-size: 13.5px; line-height: 1.4; }
+  .pm { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pm li { font-size: 12px; padding: 4px 8px; border-radius: 6px; background: var(--fx-card); border: 1px solid var(--fx-pat-line); }
+
+  .compact, .stack { grid-template-columns: 1fr; }
+  .compact .run, .stack .run { border-right: 0; border-bottom: 1px solid var(--fx-line); }
+
+  @media (max-width: 860px) {
+    .fx { grid-template-columns: 1fr; }
+    .run { border-right: 0; border-bottom: 1px solid var(--fx-line); padding: 20px; }
+    .cats { padding: 20px; }
+    .cats > ul > li { grid-template-columns: minmax(0, 1fr) 48px 30px; gap: 8px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .checks li, .st { transition: none; }
+  }
+</style>

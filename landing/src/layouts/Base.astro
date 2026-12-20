@@ -35,7 +35,10 @@ const mdMirror = allPages().some((p) => p.path === pagePath) ? (pagePath === '/'
     {mdMirror && <link rel="alternate" type="text/markdown" href={mdMirror} title="Markdown version for agents" />}
     {noindex && <meta name="robots" content="noindex" />}
     <meta name="theme-color" content="#f1eee0" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
     <link rel="sitemap" href="/sitemap-index.xml" />
 
     <meta property="og:type" content="website" />
@@ -87,6 +90,11 @@ const mdMirror = allPages().some((p) => p.path === pagePath) ? (pagePath === '/'
         { rootMargin: '0px 0px -12% 0px' },
       );
       document.querySelectorAll('[data-reveal]').forEach((el) => io.observe(el));
+
+      // Thinking orbs: the footer's horizon on every page, Forensics' scene and run cards.
+      if (document.querySelector('[data-orb], [data-orb-mini]')) {
+        import('../lib/orbs').then(({ mountOrbs }) => mountOrbs());
+      }
 
       // Lenis: inertial scroll on pointer devices; native scroll under reduced motion.
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {

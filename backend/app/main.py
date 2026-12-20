@@ -3342,3 +3342,32 @@ def cc_run_forensics(body: _ForensicsRequest, request: Request, user_id: str = D
     enforce_rate_limit(f"forensics:{user_id}", limit=6, window=600)
     token = (request.headers.get("authorization") or "").partition(" ")[2]
     return _forensics.start(str(body.coverage_id), token, user_id)
+
+
+# ---------------------------------------------------------------------------
+# Learn: an industry anatomy + cost teardown map for any listed company
+# (app/learn). The run is rate limited: each one reads Screener, makes an LLM call
+# and pulls ~10 price histories. Maps are shared by every signed-in user.
+# ---------------------------------------------------------------------------
+from .learn import api as _learn
+
+
+class _LearnRequest(_BaseModel):
+    query: str
+    force: bool = False
+
+
+@app.post("/api/learn/run", status_code=202)
+def learn_run(body: _LearnRequest, request: Request, user_id: str = Depends(require_supabase_user)):
+    if not body.query.strip():
+        raise HTTPException(status_code=400, detail="Type a company name or ticker.")
+    if body.force:
+        enforce_rate_limit(f"learn:{user_id}", limit=10, window=600)
+    token = (request.headers.get("authorization") or "").partition(" ")[2]
+    return _learn.start(body.query, token, user_id, force=body.force)
+
+
+@app.get("/api/learn/map/{symbol}")
+def learn_map(symbol: str, request: Request, user_id: str = Depends(require_supabase_user)):
+    token = (request.headers.get("authorization") or "").partition(" ")[2]
+    return _learn.get(symbol.strip().upper()[:24], token)
