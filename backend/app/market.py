@@ -137,7 +137,10 @@ def search_stocks(query: str) -> List[Dict[str, str]]:
         # Yahoo Finance search endpoint
         # params, not an f-string: "LARSEN & TOUBRO" otherwise reaches Yahoo as "LARSEN ".
         response = httpx.get("https://query1.finance.yahoo.com/v1/finance/search",
-                             params={"q": clean_query, "quotesCount": 15, "newsCount": 0}, timeout=_SEARCH_TIMEOUT)
+                             params={"q": clean_query, "quotesCount": 15, "newsCount": 0}, timeout=_SEARCH_TIMEOUT,
+                             # Without a browser User-Agent Yahoo answers 429 from Fly, and the
+                             # fallback below then invents "<QUERY>.NS" tickers.
+                             headers={"User-Agent": "Mozilla/5.0"})
         if response.status_code == 200:
             data = response.json()
             quotes = data.get("quotes", [])

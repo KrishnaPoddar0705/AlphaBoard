@@ -69,7 +69,7 @@ export default function LearnView() {
 
   return (
     <div className="iso flex flex-col gap-4 pb-16" data-theme="paper">
-      <LearnSearch busy={busy || job?.status === 'running'} onSubmit={(q) => run(q)} compact={!!map} />
+      <LearnSearch busy={busy || job?.status === 'running'} onSubmit={(q) => run(q)} compact={!!map} tall={!job && !error} />
       {error && <p className="rounded-md border border-[#D9481C] bg-[#FFF4EC] px-3 py-2 font-mono text-xs text-[#A3370F]">{error}</p>}
       {job?.status === 'running' && <LearnProgress steps={job.progress ?? []} symbol={job.symbol} />}
       {job?.status === 'failed' && (
