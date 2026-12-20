@@ -12,6 +12,7 @@ import ForensicsRail from './ForensicsRail'
 import ProgressExit from './ProgressExit'
 import ReportSkeleton from './ReportSkeleton'
 import { useRunPresentation } from './useRunPresentation'
+import ArchivedRun from './ArchivedRun'
 import FadeContent from '@/components/reactbits/FadeContent'
 
 /**
@@ -33,6 +34,7 @@ export default function ForensicsView() {
 
   const select = (ticker: string | null) => {
     const next = new URLSearchParams(params)
+    next.delete('run')
     if (ticker) next.set('stock', ticker)
     else next.delete('stock')
     setParams(next, { replace: false })
@@ -56,7 +58,9 @@ export default function ForensicsView() {
             <button type="button" onClick={() => select(null)} className="mb-2 inline-flex items-center gap-1 font-mono text-[11px] text-[#6F6A60] md:hidden">
               <ArrowLeft className="h-3 w-3" /> All stocks
             </button>
-            <StockPanel key={selected.id} stock={selected} row={byCoverage.get(selected.id)} />
+            {params.get('run')
+              ? <ArchivedRun key={params.get('run')} runId={params.get('run')!} stock={selected} />
+              : <StockPanel key={selected.id} stock={selected} row={byCoverage.get(selected.id)} />}
           </>
         ) : (
           <Notice>Pick a stock to open its forensic report, or run one.</Notice>
@@ -88,7 +92,10 @@ function StockPanel({ stock, row }: { stock: CoverageBoardRow; row?: ForensicRow
 
   let body: React.ReactNode
   if (show.stage === 'report' && report.data) {
-    const r = <ForensicsReport report={report.data} onRerun={start} rerunning={run.isPending} />
+    const r = (
+      <ForensicsReport report={report.data} coverageId={stock.id} ticker={stock.ticker}
+        runFinishedAt={row?.finished_at ?? report.data.retrieved_at} onRerun={start} rerunning={run.isPending} />
+    )
     // React Bits FadeContent: the report comes up out of a soft focus as the skeleton leaves.
     body = show.animate
       ? <FadeContent key={row?.finished_at ?? ''} trigger="mount" effect="focus" duration={0.6} ease="power2.out">{r}</FadeContent>
