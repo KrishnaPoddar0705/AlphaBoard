@@ -1,0 +1,222 @@
+---
+/**
+ * The lifecycle, "one orb, four pillars": a stage that holds still while the page scrolls
+ * through it (lib/lifecycle.ts scrubs it with GSAP ScrollTrigger). The thinking orb changes
+ * state with each pillar, a hairline dial turns the pillar's node to the top, and its two
+ * products are drawn out of the orb on leader lines. Each pillar's copy is a line and two
+ * parts: a pill linking to the product's page, with a call to action or a checklist.
+ *
+ * Without the stage (no JS, reduced motion, a short phone screen) the same markup reads as
+ * a plain list: the opening line, the orb cycling on its own clock, then the four pillars.
+ */
+import { LIFECYCLE, LIFECYCLE_OPEN } from '../../data/lifecycle';
+
+const STATES = [LIFECYCLE_OPEN, ...LIFECYCLE.map((s) => s.orb)].join(',');
+const C = 300, R = 212;
+const words = (s: string) => s.split(' ');
+const at = (deg: number, r: number) => {
+  const a = (deg * Math.PI) / 180;
+  return { x: C + r * Math.sin(a), y: C - r * Math.cos(a) };
+};
+const nodes = LIFECYCLE.map((s, i) => ({ ...s, ...at(i * 90, R), label: at(i * 90, R + 46) }));
+/** Each product leaves the orb's edge, runs out past the dial, then turns level to its label. */
+const ANGLES = [56, 124];
+const callouts = LIFECYCLE.flatMap((s, i) => s.parts.map(({ pill: tag }, j) => {
+  const a = ANGLES[j];
+  const from = at(a, 158), elbow = at(a, 252);
+  const dir = Math.sin((a * Math.PI) / 180) >= 0 ? 1 : -1;
+  const end = { x: elbow.x + dir * 22, y: elbow.y };
+  return { i, tag, dir, from, elbow, end };
+}));
+const ticks = Array.from({ length: 72 }, (_, k) => k * 5);
+const pct = (v: number) => `${(v / 6).toFixed(3)}%`;
+---
+<section class="lc chapter chapter--night" id="lifecycle" data-section="lifecycle" aria-labelledby="lc-title" data-lifecycle>
+  <div class="track">
+    <div class="stage">
+      <div class="copy">
+        <div class="panel panel--open" data-panel>
+          <h2 id="lc-title" class="type-wide">
+            <span class="soft">{words('One platform.').map((w) => <span class="w">{w} </span>)}</span>
+            {words('Your entire investment research lifecycle.').map((w) => <span class="w">{w} </span>)}
+          </h2>
+          <p class="lead" data-line>From the first read of an annual report to the question a partner asks three years later: research, document, query and track, in one book your whole team keeps.</p>
+        </div>
+        {LIFECYCLE.map((s) => (
+          <article class="panel" data-panel aria-labelledby={`lc-${s.kind}`}>
+            <p class="num" data-line><span class="pip" aria-hidden="true"></span>{s.n}. {s.verb}</p>
+            <h3 id={`lc-${s.kind}`}>{words(s.title).map((w) => <span class="w">{w} </span>)}</h3>
+            <p class="line" data-line>{s.line}</p>
+            <div class="parts">
+              {s.parts.map((p) => (
+                <div class="part">
+                  <a class="pill" href={p.href} data-pop>{p.pill}</a>
+                  {p.cta && <a class="cta" href={p.href} data-pop>{p.cta} <span class="arrow" aria-hidden="true">→</span></a>}
+                  {p.checks && (
+                    <ul class="checks">
+                      {p.checks.map((c) => <li data-pop><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.6l3.2 3.1L13 4.6" pathLength="1" /></svg>{c}</li>)}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </div>
+          </article>
+        ))}
+      </div>
+
+      <div class="art" aria-hidden="true">
+        <div class="disc">
+          <div class="orb" data-orb={STATES} data-plane="off" data-scale="0.54" data-hold="2.5" data-fade="0.9" data-tint="#ff6a2c"></div>
+          <svg class="dial" viewBox="0 0 600 600">
+            <g class="wheel">
+              <g class="ticks">{ticks.map((d) => { const a = at(d, 232), b = at(d, d % 90 ? 238 : 246); return <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} />; })}</g>
+              <circle class="ring" cx={C} cy={C} r={R} pathLength="1" />
+              <circle class="ring2" cx={C} cy={C} r={R - 24} />
+              <circle class="arc" cx={C} cy={C} r={R} pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" transform={`rotate(-90 ${C} ${C})`} />
+              {nodes.map((n) => (
+                <g class="node">
+                  <circle cx={n.x} cy={n.y} r="7" />
+                  <text x={n.label.x} y={n.label.y}>{n.n}</text>
+                </g>
+              ))}
+            </g>
+            <circle class="comet" cx={C} cy={C - R} r="4" />
+            {callouts.map((c) => (
+              <g class="lead-line" data-callout={c.i}>
+                <path d={`M${c.from.x.toFixed(1)},${c.from.y.toFixed(1)} L${c.elbow.x.toFixed(1)},${c.elbow.y.toFixed(1)} L${c.end.x.toFixed(1)},${c.end.y.toFixed(1)}`} pathLength="1" />
+                <circle cx={c.from.x} cy={c.from.y} r="3" />
+              </g>
+            ))}
+          </svg>
+          {callouts.map((c) => (
+            <span class={`co co--${c.dir > 0 ? 'r' : 'l'}`} data-callout={c.i} style={`left:${pct(c.end.x)};top:${pct(c.end.y)}`}>{c.tag}</span>
+          ))}
+        </div>
+      </div>
+
+      <nav class="rail" aria-label="Lifecycle steps">
+        {LIFECYCLE.map((s, i) => (
+          <button type="button" data-goto={i + 1}><span class="bar"><span class="fill"></span></span><span class="t">{s.n}<span> {s.verb}</span></span></button>
+        ))}
+      </nav>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { mountLifecycle } from '../../lib/lifecycle';
+  const root = document.querySelector<HTMLElement>('[data-lifecycle]');
+  if (root) mountLifecycle(root);
+</script>
+
+<style>
+  .lc { --head: 64px; overflow: clip; }
+
+  /* ---- The plain list (no stage) ---- */
+  .stage { display: flex; flex-direction: column; gap: clamp(56px, 8vw, 104px); padding: clamp(96px, 12vw, 160px) var(--margin); }
+  .copy { display: contents; }
+  .panel { display: grid; gap: 20px; justify-items: start; max-width: 720px; }
+  .panel--open { order: 0; }
+  .art { order: 1; display: grid; place-items: center; }
+  .panel:not(.panel--open) { order: 2; }
+  .rail, .co, .lead-line, .comet { display: none; }
+
+  .disc { position: relative; width: min(100%, 520px); aspect-ratio: 1; }
+  .orb { position: absolute; inset: 0; }
+  .orb :global(canvas) { display: block; opacity: 0; transition: opacity 1200ms var(--ease); }
+  .orb:global(.is-lit) :global(canvas) { opacity: 1; }
+  .dial { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .ticks line { stroke: var(--night-faint); }
+  .ring { fill: none; stroke: var(--night-line); stroke-dasharray: 1; }
+  .ring2 { fill: none; stroke: var(--night-faint); stroke-dasharray: 2 6; }
+  .arc { fill: none; stroke: var(--signal); stroke-width: 2; }
+  .node circle { fill: var(--field-night); stroke: var(--paper-on-ink); stroke-width: 1.25; }
+  .node text { font-family: var(--text); font-size: 14px; text-anchor: middle; dominant-baseline: central; fill: var(--night-fine); }
+  .comet { fill: var(--signal); filter: drop-shadow(0 0 8px var(--signal)); }
+  .lead-line path { fill: none; stroke: var(--signal); stroke-width: 1.25; stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .lead-line circle { fill: var(--signal); }
+
+  h2 { font-size: clamp(40px, 5vw, 80px); line-height: 1; text-wrap: balance; max-width: 11em; }
+  h2 .soft { display: block; color: var(--signal); }
+  .w { display: inline-block; white-space: pre; }
+  .lead { font-size: var(--s-2); line-height: 1.45; color: var(--paper-on-ink-soft); max-width: 40ch; }
+  .num { font-size: 16px; color: var(--signal); display: flex; align-items: center; gap: 12px; }
+  .pip { width: 10px; height: 10px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 12px var(--signal); }
+  h3 { font-family: var(--display); font-weight: 400; font-size: var(--s-4); line-height: 1.02; text-wrap: balance; color: var(--paper-on-ink); }
+  .line { font-size: var(--s-2); line-height: 1.45; color: var(--paper-on-ink-soft); max-width: 36ch; }
+  .parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); width: 100%; margin-top: 8px; }
+  .part { display: grid; gap: 14px; align-content: start; justify-items: start; padding-top: 18px; border-top: 1px solid var(--night-rule); }
+  .pill {
+    font-size: 14px; line-height: 1; padding: 8px 14px; border: 1px solid var(--signal); border-radius: 999px; color: var(--paper-on-ink);
+    text-decoration: none; transition: background-color 200ms var(--ease), color 200ms var(--ease);
+  }
+  .pill:hover { background: var(--signal); color: var(--field-night); }
+  .cta { font-family: var(--display); font-size: clamp(20px, 1.7vw, 26px); line-height: 1.15; color: var(--paper-on-ink); text-decoration: none; text-wrap: balance; }
+  .cta .arrow { display: inline-block; color: var(--signal); transition: transform 200ms var(--ease); }
+  .cta:hover .arrow { transform: translateX(4px); }
+  .pill:focus-visible, .cta:focus-visible { outline: 1px solid var(--signal); outline-offset: 4px; }
+  .checks { display: grid; gap: 9px; }
+  .checks li { display: flex; align-items: center; gap: 10px; font-size: 15px; line-height: 1.3; color: var(--paper-on-ink-soft); }
+  .checks svg { flex: none; width: 16px; height: 16px; }
+  .checks path { fill: none; stroke: var(--signal); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
+
+  /* ---- The stage: held still while the track scrolls past it ---- */
+  .lc:global(.is-staged) .track { height: calc(100svh - var(--head) + 450svh); }
+  .lc:global(.is-staged) .stage {
+    position: sticky; top: var(--head); height: calc(100svh - var(--head)); padding: 0 var(--margin);
+    display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: 1fr auto; gap: 0 var(--gap);
+  }
+  .lc:global(.is-staged) .copy { display: grid; grid-column: 1 / 6; grid-row: 1; align-items: center; }
+  .lc:global(.is-staged) .panel { grid-area: 1 / 1; visibility: hidden; }
+  .lc:global(.is-staged) .panel--open { visibility: visible; }
+  .lc:global(.is-staged) .art { grid-column: 6 / 13; grid-row: 1; align-self: center; }
+  .lc:global(.is-staged) .disc { width: min(76%, 64svh); }
+  .lc:global(.is-staged) .co, .lc:global(.is-staged) .lead-line, .lc:global(.is-staged) .comet { display: block; }
+  .lc:global(.is-staged) .co, .lc:global(.is-staged) .lead-line { visibility: hidden; }
+  .co {
+    position: absolute; width: max-content; max-width: 11em; font-size: 15px; line-height: 1.25; color: var(--paper-on-ink);
+    transform: translate(8px, -50%);
+  }
+  .co--l { transform: translate(calc(-100% - 8px), -50%); text-align: right; }
+
+  .lc:global(.is-staged) .rail { display: flex; grid-column: 1 / -1; grid-row: 2; gap: var(--gap); padding: 0 0 20px; }
+  .rail button { flex: 1; display: grid; gap: 10px; text-align: left; font: inherit; font-size: 14px; color: var(--night-fine); background: none; border: 0; padding: 8px 0; cursor: pointer; min-height: 44px; }
+  .rail button:global(.is-on) { color: var(--paper-on-ink); }
+  .rail button:focus-visible { outline: 1px solid var(--signal); outline-offset: 4px; }
+  .bar { position: relative; height: 1px; background: var(--night-rule); overflow: hidden; }
+  .bar .fill { position: absolute; inset: 0; background: linear-gradient(90deg, var(--signal), var(--signal-2)); transform: scaleX(0); transform-origin: left; }
+
+  @media (max-width: 1180px) {
+    .lc:global(.is-staged) .disc { width: min(66%, 58svh); }
+    .co { font-size: 13px; max-width: 9em; }
+  }
+
+  /* Phones and tablets: the orb above, the words below; the products show only as pills. */
+  @media (max-width: 960px) {
+    .lc:global(.is-staged) .stage { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 34%) 1fr auto; }
+    .lc:global(.is-staged) .art { grid-column: 1; grid-row: 1; height: 100%; display: grid; place-items: center; padding-top: 12px; }
+    .lc:global(.is-staged) .disc { width: auto; height: 100%; max-width: 100%; }
+    .lc:global(.is-staged) .copy { grid-column: 1; grid-row: 2; align-items: center; padding-top: 8px; }
+    .lc:global(.is-staged) .co, .lc:global(.is-staged) .lead-line { display: none; }
+    .lc:global(.is-staged) .rail { grid-column: 1; grid-row: 3; gap: 8px; padding-bottom: 12px; }
+    .lc:global(.is-staged) .panel { gap: 12px; }
+    .lc:global(.is-staged) h3 { font-size: clamp(25px, 6.4vw, 40px); }
+    .lc:global(.is-staged) .line { font-size: 15px; }
+    .lc:global(.is-staged) .parts { gap: 14px; margin-top: 2px; }
+    .lc:global(.is-staged) .part { gap: 10px; padding-top: 12px; }
+    .lc:global(.is-staged) .pill { font-size: 12.5px; padding: 6px 10px; }
+    .lc:global(.is-staged) .cta { font-size: 17px; }
+    .lc:global(.is-staged) .checks { gap: 6px; }
+    .lc:global(.is-staged) .checks li { font-size: 13px; gap: 7px; }
+    .lc:global(.is-staged) .checks svg { width: 13px; height: 13px; }
+    .lc:global(.is-staged) .rail button { min-height: 40px; gap: 8px; padding: 6px 0; }
+    .lc:global(.is-staged) h2 { font-size: clamp(36px, 9.6vw, 64px); }
+    .lc:global(.is-staged) .lead { font-size: 16px; }
+    .rail .t { font-size: 12px; }
+    .node text { font-size: 30px; }
+  }
+  @media (max-width: 760px) {
+    h2 { font-size: 11vw; }
+    h3 { font-size: 30px; }
+  }
+</style>

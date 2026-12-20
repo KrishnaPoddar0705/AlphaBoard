@@ -1,0 +1,98 @@
+---
+/**
+ * Forensics, "the orb over the plane": the one night chapter in the book. The app's own
+ * thinking orb stands over thirteen dotted rings, one per check category of an
+ * illustrative report, riskiest nearest the orb, each coloured by its band. Below it, the
+ * report itself and the three rules the engine keeps.
+ */
+import ForensicsFrag from '../ui/ForensicsFrag.astro';
+import { FORENSICS, RING_COLOURS, BAND_COLOUR } from '../../data/forensics';
+
+const key = (['High', 'Elevated', 'Moderate', 'Low'] as const).map((b) => ({ b, c: BAND_COLOUR[b] }));
+const rules = [
+  { t: 'Every number has a formula.', b: 'Each check is a published formula run on the filings. The language model writes the explanation and never computes a figure.' },
+  { t: 'Flags that move together.', b: `Seven patterns, from revenue manipulation to promoter governance risk, fire only when enough of their checks turn at once.` },
+  { t: 'Missing data is not a pass.', b: 'When too few checks can be tested, the score is withheld and the gaps are listed.' },
+];
+---
+<section class="fx chapter chapter--night" id="forensics" data-section="forensics" aria-labelledby="fx-title">
+  <div class="say" data-reveal>
+    <h2 id="fx-title" class="type-wide">Read the accounts before you believe them.</h2>
+    <div class="sub">
+      <p>Forensics runs {FORENSICS.checks} checks over a company’s statements, shareholding, filings and news, and shows the working behind every flag.</p>
+      <a class="go" href="/product/forensics" data-track-cta="forensics">Read how Forensics works</a>
+    </div>
+  </div>
+
+  <div class="plane">
+    <div class="scene" data-orb="searching,solving,connecting" data-tint="#ff6a2c" data-rings={RING_COLOURS} aria-hidden="true"></div>
+    <div class="legend">
+      <p>Thirteen rings, one per check category of an illustrative report. The riskiest sits nearest the orb.</p>
+      <ul>{key.map((k) => <li><span class="sw" style={`background:${k.c}`}></span>{k.b}</li>)}</ul>
+    </div>
+  </div>
+
+  <div class="book">
+    <ul class="rules" data-reveal>
+      {rules.map((r) => <li><h3>{r.t}</h3><p>{r.b}</p></li>)}
+    </ul>
+    <div class="card"><ForensicsFrag /></div>
+  </div>
+</section>
+
+<style>
+  .fx { padding: 96px var(--margin) 112px; overflow: hidden; }
+  .say { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap); align-items: end; position: relative; z-index: 1; }
+  h2 { grid-column: 1 / 8; font-size: var(--s-4); max-width: 12em; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
+  .sub { grid-column: 8 / 13; display: grid; gap: 24px; justify-items: start; }
+  .sub p { font-size: var(--s-2); line-height: 1.45; color: var(--paper-on-ink); max-width: 38ch; }
+  .go {
+    color: var(--signal); text-decoration: none; font-size: 17px; font-weight: 500;
+    border-bottom: 1px solid currentColor; padding-bottom: 2px;
+    transition: color 200ms var(--ease);
+  }
+  .go:hover { color: var(--signal-2); }
+  .go:active { color: var(--paper-on-ink); }
+  .go:focus-visible { outline: 3px solid var(--signal); outline-offset: 4px; }
+
+  /* The scene runs edge to edge; the copy above keeps the margins. */
+  .plane { position: relative; margin: -40px calc(var(--margin) * -1) 0; }
+  .scene { height: clamp(440px, 64vh, 700px); }
+  .scene :global(canvas) { display: block; opacity: 0; transition: opacity 1400ms var(--ease); }
+  .scene:global(.is-lit) :global(canvas) { opacity: 1; }
+  .legend {
+    position: absolute; left: var(--margin); bottom: 8px; max-width: 34ch;
+    display: grid; gap: 12px; font-size: var(--s-0); color: var(--paper-on-ink-soft);
+  }
+  .legend ul { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+  .legend li { display: inline-flex; align-items: center; gap: 8px; }
+  .sw { width: 10px; height: 10px; border-radius: 50%; }
+
+  .book {
+    display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap);
+    margin-top: 72px; align-items: start;
+  }
+  .rules { grid-column: 1 / 5; display: grid; gap: 36px; padding-top: 8px; }
+  .rules h3 { font-size: var(--s-3); color: var(--paper-on-ink); margin-bottom: 12px; text-wrap: balance; }
+  .rules p { font-size: 17px; color: var(--paper-on-ink-soft); max-width: 36ch; }
+  .card { grid-column: 5 / 13; }
+
+  @media (max-width: 1080px) {
+    .say { display: block; }
+    h2 { margin-bottom: 20px; }
+    .rules { grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+    .card { grid-column: 1 / -1; margin-top: 48px; }
+  }
+  @media (max-width: 760px) {
+    .fx { padding: 72px var(--margin) 72px; }
+    h2 { font-size: 10.4vw; }
+    .plane { margin-top: 0; }
+    .scene { height: 380px; }
+    .legend { position: static; padding: 0 var(--margin); margin-top: 8px; }
+    .book { margin-top: 48px; display: block; }
+    .rules { grid-template-columns: 1fr; gap: 28px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .scene :global(canvas) { transition: none; }
+  }
+</style>

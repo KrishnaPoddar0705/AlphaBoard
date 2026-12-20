@@ -1,8 +1,9 @@
 ---
 import Base from '../layouts/Base.astro';
 import Hero from '../components/home/Hero.astro';
-import Record from '../components/home/Record.astro';
+import Lifecycle from '../components/home/Lifecycle.astro';
 import Matrix from '../components/home/Matrix.astro';
+import Forensics from '../components/home/Forensics.astro';
 import ThinkingBoard from '../components/home/ThinkingBoard.astro';
 import Memory from '../components/home/Memory.astro';
 import Figures from '../components/home/Figures.astro';
@@ -14,15 +15,16 @@ import { HOME_FAQ } from '../data/faq';
 import { softwareApplication, faqPage } from '../lib/schema';
 ---
 <Base
-  title="AlphaBoard: institutional memory for Indian investment firms"
-  description="AlphaBoard keeps everything your desk reads, logs and decides in one book. The Matrix shows every event across every analyst and company, the Thinking Board turns data into a published note, and Institutional Memory answers across your firm’s reports."
+  title="AlphaBoard: Company Brain for Indian Institutional Investors"
+  description="AlphaBoard is the trusted intelligence layer for primary research at Indian PMS, AIFs and family offices: one record per stock, 90 forensic checks, more alpha."
   schema={[softwareApplication(), faqPage(HOME_FAQ)]}
 >
   <Hero />
-  <Record />
+  <Lifecycle />
   <Matrix />
-  <ThinkingBoard />
+  <Forensics />
   <Memory />
+  <ThinkingBoard />
   <Figures />
   <India />
   <Access />

@@ -1,0 +1,52 @@
+/* Learn: the plate (anatomy card), the stations, the teardown ribbons. Paper theme. */
+.lr-plate { position: relative; border: 1px solid #857F70; background: #F7F3E7; padding: 14px 16px 16px; }
+@media (max-width: 640px) { .lr-plate { padding: 12px 10px 14px; } }
+
+.lr-act { border-bottom: 2px solid transparent; color: #4A463D; }
+.lr-act[data-active] { border-color: #1C1B17; color: #1C1B17; }
+
+/* Act 1 */
+.lr-station { cursor: pointer; transition: transform 420ms cubic-bezier(.32,.72,0,1), opacity 300ms; outline: none; }
+.lr-station[data-active] { transform: translateY(-7px); }
+.lr-station[data-dim] { opacity: .62; }
+.lr-station:focus-visible .iso-edge { stroke: #D9481C; }
+.lr-tag { position: absolute; transform: translate(-50%, 10px); display: flex; flex-direction: column; align-items: center;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace; color: #4A463D; white-space: nowrap; padding-top: 6px; }
+.lr-tag::before { content: ""; position: absolute; top: -10px; left: 50%; height: 14px; border-left: 1px solid #B3AC9B; }
+.lr-tag::after { content: ""; position: absolute; top: -12px; left: calc(50% - 2px); width: 5px; height: 5px; border-radius: 50%; background: #1C1B17; }
+.lr-tag-kind { font-size: 9px; letter-spacing: .1em; text-transform: uppercase; color: #8A8476; }
+.lr-tag-label { font-size: 12px; font-weight: 600; color: #1C1B17; }
+.lr-tag-flow { font-size: 9.5px; color: #8A8476; }
+.lr-tag[data-active] .lr-tag-label { text-decoration: underline; text-underline-offset: 3px; }
+.lr-tag[data-company] .lr-tag-label, .lr-tag[data-company] .lr-tag-kind { color: #D9481C; }
+
+/* Act 2 */
+.lr-col-head { font: 600 10px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .1em; fill: #8A8476; }
+.lr-ribbon { stroke-opacity: .2; transition: stroke-opacity 260ms; }
+.lr-ribbon[data-on] { stroke-opacity: .5; }
+.lr-ribbon[data-dim] { stroke-opacity: .05; }
+.lr-node { cursor: pointer; transition: opacity 260ms; outline: none; }
+.lr-node[data-dim] { opacity: .3; }
+.lr-node-label { font: 11px ui-monospace, "SF Mono", Menlo, monospace; fill: #1C1B17; paint-order: stroke; stroke: #F7F3E7; stroke-width: 3px; stroke-linejoin: round; }
+.lr-node-label[data-strong] { font-weight: 700; }
+.lr-node-value { fill: #8A8476; }
+.lr-step-label { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: #1C1B17; }
+.lr-step-label[data-last] { font-weight: 700; fill: #D9481C; }
+.lr-step-tag { font: 9px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .1em; fill: #A39D8E; }
+@keyframes lr-explode { from { opacity: 0; transform: translateX(-10px); } }
+.lr-step { animation: lr-explode 420ms cubic-bezier(.32,.72,0,1) backwards; }
+@keyframes lr-in { from { opacity: 0; transform: translateY(4px); } }
+.lr-fade { animation: lr-in 320ms cubic-bezier(.32,.72,0,1); }
+
+/* Act 3 */
+.lr-range { accent-color: #1C1B17; height: 18px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lr-station, .lr-step, .lr-fade { transition: none; animation: none; }
+}
+
+/* Phones pan the canvases sideways; keep the station tags to their names. */
+@media (max-width: 767px) {
+  .lr-tag-flow { display: none; }
+  .lr-tag-label { font-size: 11px; }
+}

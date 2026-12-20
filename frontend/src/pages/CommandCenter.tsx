@@ -16,6 +16,8 @@ import MatrixView from '@/components/command-center/matrix/MatrixView'
 const ThinkingBoardView = lazy(() => import('@/components/command-center/thinking/ThinkingBoardView'))
 // Lazy: the forensic report UI is only needed on its own view.
 const ForensicsView = lazy(() => import('@/components/command-center/forensics/ForensicsView'))
+// Lazy: Learn's isometric kit and canvases only download on its own view.
+const LearnView = lazy(() => import('@/components/learn/LearnView'))
 
 /**
  * The desk's research command centre.
@@ -46,7 +48,7 @@ export default function CommandCenter() {
     <div className={[
       'mx-auto w-full px-3 py-4 sm:px-5 sm:py-6',
       view === 'thinking' ? 'max-w-none'
-        : view === 'home' || view === 'board' || view === 'matrix' || view === 'forensics' ? 'max-w-[1600px]' : 'max-w-7xl',
+        : view === 'home' || view === 'board' || view === 'matrix' || view === 'forensics' || view === 'learn' ? 'max-w-[1600px]' : 'max-w-7xl',
     ].join(' ')}>
       <CommandCenterChrome
         view={view}
@@ -60,6 +62,11 @@ export default function CommandCenter() {
       {view === 'forensics' && (
         <Suspense fallback={<div className="h-64 animate-pulse rounded-md bg-[#EFE9DA]" />}>
           <ForensicsView />
+        </Suspense>
+      )}
+      {view === 'learn' && (
+        <Suspense fallback={<div className="h-64 animate-pulse rounded-md bg-[#EFE9DA]" />}>
+          <LearnView />
         </Suspense>
       )}
       {view === 'board' && <CoverageBoard onAdd={() => setAddOpen(true)} />}

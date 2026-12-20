@@ -1,0 +1,98 @@
+import { api } from '@/lib/api'
+import { supabase } from '@/lib/supabase'
+
+/**
+ * Learn: an industry anatomy + cost teardown for any listed company. The backend
+ * (backend/app/learn) builds one map per symbol; these shapes mirror engine.py.
+ * Numbers marked `estimated` came from the model; the rest are filed or computed.
+ */
+
+export type StageKind = 'source' | 'process' | 'company' | 'channel' | 'customer'
+
+export interface Stage {
+  id: string; label: string; kind: StageKind; does: string; players: string[]
+  margin: 'thin' | 'moderate' | 'fat'; flow_out: string
+}
+
+export interface Bucket {
+  id: string; label: string; pct: number | null; estimated: boolean
+  sub: { label: string; pct: number }[]; history: [string, number][]
+}
+
+export interface ProjPoint { t: number; mid: number; lo1: number; hi1: number; lo2: number; hi2: number }
+
+export interface Input {
+  id: string; bucket: string; name: string; share: number; cost_pct: number; estimated: boolean
+  chain: string[]; pass_through: number; lag_months: number; drivers: string[]
+  outlook: 'up' | 'down' | 'flat'; why: string; weight: number | null
+  proxy: { key: string; symbol: string; name: string; unit: string; group: string } | null
+  stats: { last: number; chg_1y: number | null; range_pos: number | null; vol_ann: number | null; lo_3y: number; hi_3y: number } | null
+  history: [number, number][] | null
+  projection: { points: ProjPoint[]; exp_chg_6m: number | null; half_life_w: number | null; method: string } | null
+  link: { corr_1y: number | null; corr_3y: number | null; beta: number | null; weeks: number } | null
+  margin: { bps_per_10: number | null; ebitda_per_10: number | null; risk_pp: number | null; forecast_bps: number | null; ebitda_at_risk: number | null }
+}
+
+export interface LearnMap {
+  version: number; symbol: string; code: string | null; market: 'IN' | 'US'; name: string
+  sector: string | null; industry_tag: string | null; one_liner: string
+  industry: { name: string; how_it_works: string }
+  position: { edge: string; risk: string }
+  value_chain: Stage[]
+  offerings: { name: string; share: number; customer: string }[]
+  pnl: { revenue: number | null; revenue_unit: string | null; opm: number | null; opm_estimated: boolean
+    basis: string | null; source_url: string | null }
+  buckets: Bucket[]
+  inputs: Input[]
+  stock: { symbol: string; history: [number, number][] | null }
+  generated_by: string; generated_at: string; duration_s: number
+}
+
+export interface Step { key: string; label: string; status: 'pending' | 'running' | 'done' | 'failed' | 'skipped' }
+
+export interface LearnJob {
+  symbol: string
+  status: 'running' | 'ready' | 'failed'
+  progress: Step[] | null
+  error: string | null
+  map: LearnMap | null
+}
+
+async function auth() {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session?.access_token) throw new Error('Not signed in yet. Reload and try again.')
+  return { Authorization: `Bearer ${session.access_token}` }
+}
+
+function explain(err: unknown, fallback: string): Error {
+  const e = err as { response?: { status?: number; data?: { detail?: string } } }
+  if (e.response?.status === 429) return new Error('Ten rebuilds in ten minutes is the limit. Give it a few minutes.')
+  if (e.response?.status === 401) return new Error('Your session expired. Reload the page.')
+  if (!e.response) return new Error('Could not reach the AlphaBoard server.')
+  return new Error(e.response.data?.detail || fallback)
+}
+
+export async function startLearn(query: string, force = false): Promise<LearnJob> {
+  try {
+    const res = await api.post<LearnJob>('/api/learn/run', { query, force }, { headers: await auth() })
+    return res.data
+  } catch (err) {
+    throw explain(err, 'Could not start the map.')
+  }
+}
+
+export async function pollLearn(symbol: string): Promise<LearnJob> {
+  try {
+    const res = await api.get<LearnJob>(`/api/learn/map/${encodeURIComponent(symbol)}`, { headers: await auth() })
+    return res.data
+  } catch (err) {
+    throw explain(err, 'Could not load the map.')
+  }
+}
+
+/** ₹ Cr and % formatting shared by the canvases. */
+export const fmtPct = (v: number | null | undefined, d = 1) => (v == null ? '–' : `${v.toFixed(d)}%`)
+export const fmtSigned = (v: number | null | undefined, d = 1, unit = '%') =>
+  v == null ? '–' : `${v > 0 ? '+' : ''}${v.toFixed(d)}${unit}`
+export const fmtCr = (v: number | null | undefined) =>
+  v == null ? '–' : v >= 1e5 ? `₹${(v / 1e5).toFixed(2)} L Cr` : `₹${Math.round(v).toLocaleString('en-IN')} Cr`

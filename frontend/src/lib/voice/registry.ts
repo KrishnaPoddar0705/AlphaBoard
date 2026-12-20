@@ -34,6 +34,7 @@ type ViewEntry = { label: string; aliases: string[]; devOnly?: boolean }
 const COMMAND_CENTER_VIEWS = {
   home: { label: 'Today', aliases: ['today', 'home', 'command center', 'command centre', 'dashboard', 'home screen'] },
   forensics: { label: 'Forensics', aliases: ['forensics', 'forensic', 'forensic reports', 'forensics report'] },
+  learn: { label: 'Learn', aliases: ['learn', 'learning', 'company anatomy', 'value chain', 'cost teardown', 'teardown'] },
   board: { label: 'Coverage', aliases: ['coverage', 'coverage board', 'stocks we cover', 'covered stocks'] },
   matrix: { label: 'Matrix', aliases: ['matrix', 'coverage matrix', 'tracker'] },
   thinking: { label: 'Thinking Board', aliases: ['thinking board', 'thinking', 'board notes', 'notes', 'thinking boards'] },

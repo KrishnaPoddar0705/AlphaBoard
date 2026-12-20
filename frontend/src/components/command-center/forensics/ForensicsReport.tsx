@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { FileDown, RotateCw } from 'lucide-react'
+import { ChevronDown, FileDown, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { ForensicReport } from '@/lib/commandCenter/forensics'
 import ForensicsSummary from './ForensicsSummary'
@@ -7,21 +7,31 @@ import ForensicsGaps from './ForensicsGaps'
 import { Closing, RedFlags } from './ForensicsFindings'
 import ForensicsChecklist from './ForensicsChecklist'
 import { exportForensicsPdf } from './exportForensicsPdf'
+import FlagDeck from './FlagDeck'
+import { fmtDate } from './forensicsFormat'
 
 interface Props {
   report: ForensicReport
-  onRerun: () => void
-  rerunning: boolean
+  coverageId: string
+  /** The coverage ticker (the stock page's URL), not the listing symbol in the report. */
+  ticker: string
+  /** The run's finished_at; flag acknowledgements belong to it. */
+  runFinishedAt: string
+  /** Absent on an archived run: only the live report re-runs. */
+  onRerun?: () => void
+  rerunning?: boolean
 }
 
 /**
- * One company's forensic report: summary and red flags first (the one-page read), then
- * the full checklist and the closing page. A flag or pattern member opens its checklist
- * row and scrolls to it -- the drill-down to formula, inputs, history and source.
+ * One company's forensic report. It opens on the red flags as flashcards (FlagDeck) to
+ * read, comment on and acknowledge; the full report -- summary, gaps, checklist, closing
+ * page -- folds open below. A flag or pattern member opens its checklist row and scrolls
+ * to it: the drill-down to formula, inputs, history and source.
  */
-export default function ForensicsReport({ report, onRerun, rerunning }: Props) {
+export default function ForensicsReport({ report, coverageId, ticker, runFinishedAt, onRerun, rerunning = false }: Props) {
   const sheet = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState<Set<string>>(() => new Set())
+  const [full, setFull] = useState(false)
 
   const toggle = (id: string) => setOpen((s) => {
     const next = new Set(s)
@@ -31,14 +41,26 @@ export default function ForensicsReport({ report, onRerun, rerunning }: Props) {
   })
 
   const reveal = (id: string) => {
+    setFull(true)
     setOpen((s) => new Set(s).add(id))
-    requestAnimationFrame(() => document.getElementById(`fx-check-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+    // Two frames: the full report has to mount before its row can be scrolled to.
+    requestAnimationFrame(() => requestAnimationFrame(() =>
+      document.getElementById(`fx-check-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })))
+  }
+
+  const openFull = () => {
+    setFull(true)
+    requestAnimationFrame(() => document.getElementById('fx-full')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
 
   // The PDF is the compact read: flags are explained in "Top red flags", so the checklist
   // prints one line per check (whatever rows are open on screen stay open).
   const exportPdf = () => {
-    if (sheet.current) exportForensicsPdf(sheet.current, { ticker: report.company.ticker, company: report.company.name })
+    setFull(true)
+    // After the full report has mounted.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (sheet.current) exportForensicsPdf(sheet.current, { ticker: report.company.ticker, company: report.company.name })
+    }))
   }
 
   return (
@@ -50,20 +72,40 @@ export default function ForensicsReport({ report, onRerun, rerunning }: Props) {
             {report.company.name ?? report.company.ticker}
             <span className="ml-2 text-[13px] font-normal text-[#6F6A60]">{report.company.ticker}</span>
           </h2>
+          <p className="font-mono text-[11px] text-[#6F6A60]">Run {fmtDate(runFinishedAt, true)}</p>
         </div>
         <div className="fx-no-print flex gap-2">
           <Button variant="outline" size="sm" onClick={exportPdf}><FileDown className="h-3.5 w-3.5" /> PDF</Button>
-          <Button size="sm" onClick={onRerun} disabled={rerunning}>
-            <RotateCw className={`h-3.5 w-3.5 ${rerunning ? 'animate-spin' : ''}`} /> Re-run
-          </Button>
+          {onRerun && (
+            <Button size="sm" onClick={onRerun} disabled={rerunning}>
+              <RotateCw className={`h-3.5 w-3.5 ${rerunning ? 'animate-spin' : ''}`} /> Re-run
+            </Button>
+          )}
         </div>
       </header>
 
-      <ForensicsSummary report={report} />
-      <ForensicsGaps report={report} onOpen={reveal} />
-      <RedFlags report={report} onOpen={reveal} />
-      <ForensicsChecklist report={report} open={open} onToggle={toggle} />
-      <Closing report={report} />
+      <FlagDeck report={report} coverageId={coverageId} ticker={ticker} runFinishedAt={runFinishedAt}
+        onShowWorking={reveal} onOpenFull={openFull} />
+
+      <button type="button" onClick={() => setFull((f) => !f)} aria-expanded={full}
+        className="fx-no-print flex items-center justify-between gap-2 border-t border-[#1C1B17] pt-3 text-left font-mono text-[12px] font-semibold uppercase tracking-[0.1em] text-[#1C1B17]">
+        Full report
+        <span className="flex items-center gap-1 text-[10px] font-normal normal-case tracking-normal text-[#6F6A60]">
+          summary, risk map, {report.checks.length} checks, patterns, timeline
+          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${full ? 'rotate-180' : ''}`} />
+        </span>
+      </button>
+
+      {/* Mounted only once opened; the PDF opens it before printing. */}
+      {full && (
+        <div id="fx-full" className="flex scroll-mt-24 flex-col gap-4">
+          <ForensicsSummary report={report} />
+          <ForensicsGaps report={report} onOpen={reveal} />
+          <RedFlags report={report} onOpen={reveal} />
+          <ForensicsChecklist report={report} open={open} onToggle={toggle} />
+          <Closing report={report} />
+        </div>
+      )}
     </article>
   )
 }
