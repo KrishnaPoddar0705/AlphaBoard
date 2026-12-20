@@ -7,6 +7,7 @@ import CorporateDetailsPanel from '@/components/command-center/stock/CorporateDe
 import ContactsPanel from '@/components/command-center/stock/ContactsPanel'
 import PeriodTracker, { type PeriodKind } from '@/components/command-center/stock/PeriodTracker'
 import BrokerCoverageGrid from '@/components/command-center/stock/BrokerCoverageGrid'
+import ForensicRunsPanel from '@/components/command-center/stock/ForensicRunsPanel'
 import TimelineView from '@/components/command-center/timeline/TimelineView'
 import LogEventSheet from '@/components/command-center/entry/LogEventSheet'
 import EmptyState from '@/components/command-center/shared/EmptyState'
@@ -109,6 +110,7 @@ export default function CommandCenterStock() {
   const panels = (
     <>
       <CorporateDetailsPanel coverage={coverage} />
+      <ForensicRunsPanel coverageId={coverage.id} ticker={coverage.ticker} />
       <ContactsPanel coverageId={coverage.id} />
       <PeriodTracker coverageId={coverage.id} kind="concall" onOpenEvent={openEvent} onLogPeriod={logPeriod} />
       <PeriodTracker coverageId={coverage.id} kind="annual_report" onOpenEvent={openEvent} onLogPeriod={logPeriod} />
@@ -147,6 +149,7 @@ export default function CommandCenterStock() {
         {tab === 'details' && (
           <div className="flex flex-col gap-3">
             <CorporateDetailsPanel coverage={coverage} />
+            <ForensicRunsPanel coverageId={coverage.id} ticker={coverage.ticker} />
             <PeriodTracker coverageId={coverage.id} kind="concall" onOpenEvent={openEvent} onLogPeriod={logPeriod} />
             <PeriodTracker coverageId={coverage.id} kind="annual_report" onOpenEvent={openEvent} onLogPeriod={logPeriod} />
           </div>
