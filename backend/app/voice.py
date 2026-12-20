@@ -25,9 +25,9 @@ from . import voice_actions
 from .llm import make_openai_client, trace
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-# OpenAI's GPT-6 Luna: small, fast and cheap ($0.10 / $0.50 per million tokens on
-# OpenRouter), with tool calling. Override with VOICE_MODEL.
-DEFAULT_MODEL = "openai/gpt-6-luna"
+# Fast and cheap, with dependable tool calling; already used by takeaway_summary.py.
+# Override with VOICE_MODEL.
+DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
 MODEL = os.getenv("VOICE_MODEL", DEFAULT_MODEL)
 # VOICE_DEBUG=1 logs each call's context summary and the model's raw answer (local use:
 # it prints what the user said).
@@ -90,15 +90,16 @@ Rules:
 - thesis_impact only when the user says positive / neutral / negative (or plainly equivalent words like bullish, steady, bearish). Otherwise leave it out.
 - kta holds only what the user said. Do not add facts, numbers or opinions.
 - log_entry, new_note, add_contact and run_forensics need a covered stock; if it is not in the list, use clarify. add_recommendation, add_watchlist and add_coverage may name any listed company.
-- "Write / add / put ... in the note", "add a bullet ...", "under <section> write ..." while a note is open means note_write; keep the user's words, split separate points into lines for bullets and tasks.
-- "Start a note for X ..." means new_note; put anything they dictated in text.
+- "Write / add / put ... in the note", "add a bullet ...", "under <section> write ...", "under the thesis I want to say that ...", "<section>: ..." while a note is open means note_write, with section set to the heading named; keep the user's words but drop the lead-in ("I want to say that", "write that"), and split separate points into lines for bullets and tasks.
+- "Start a note for X ..." means new_note; put anything they dictated in text. "New note" / "new thinking board" with no stock means new_note without a stock.
+- With a note open: "start dictating" / "take notes" means dictation start; "undo that" / "scratch that" means note_undo.
 - "Buy/sell X at 1500 because ..." means add_recommendation. Only fill entry_price when a price was said.
 - A sector for add_coverage only from what the user said, matched to the sector list when it is one.
 - Never invent a value the user did not give. If something required is missing, use clarify and ask for it.
 - A question about the team's research, reports, management commentary or what was said before ("what did we say about margins last quarter") means ask_memory, with the question in the user's words. On the Institutional Memory screen, any question is for ask_memory.
 - If the request is something the tools cannot do, use clarify.
 - When an earlier command and your question are given, the user's words are the answer: combine the earlier command with the answer into one complete action (e.g. earlier "add ITC to coverage", you asked "Which sector?", answer "FMCG" -> add_coverage ITC, sector FMCG). Only if the answer is plainly a different request, act on that instead. Do not ask the same question again.
-- When "Mic: always on", the text was overheard by a microphone that never switches off, so it may be the user talking to someone else, thinking aloud, or background conversation. Act only when it is plainly an instruction to the app; otherwise call ignore. Prefer ignore over clarify then: a wrong action is worse than none."""
+- When "Mic: always on", the text was overheard by a microphone that never switches off, and most of it is NOT for the app: the user talking to colleagues, on a call, thinking aloud, or background voices. A browser filter no longer screens it, so you decide. Act only when the words are plainly addressed to the app as an instruction ("under the thesis, say that ...", "log that call", "buy ITC", "what did we say about margins" on the Institutional Memory screen). Conversation that merely mentions a stock, page or note is not an instruction. When unsure, call ignore, never clarify: a wrong action or an interrupting question is worse than none."""
 
 
 def _context(req: VoiceRequest) -> str:

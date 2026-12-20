@@ -3355,7 +3355,9 @@ from . import voice as _voice
 
 @app.post("/api/voice/interpret")
 def voice_interpret(body: _voice.VoiceRequest, user_id: str = Depends(require_supabase_user)):
-    enforce_rate_limit(f"voice:{user_id}", limit=20, window=60,
+    # The always-on mic sends most phrases here and lets the model ignore conversation,
+    # so the limit allows steady talking (each call is a fraction of a cent).
+    enforce_rate_limit(f"voice:{user_id}", limit=60, window=60,
                        detail="Too many voice commands in a minute. Give it a moment.")
     try:
         return _voice.interpret(body)

@@ -64,6 +64,10 @@ export function validateAction(raw: RawAction, destinations: Destination[], stoc
   if (!LLM_ACTIONS.includes(name)) return { kind: 'clarify', message: "Sorry, I can't do that yet." }
 
   if (name === 'ignore') return { kind: 'ignore' }
+  if (name === 'dictation') return { kind: 'intent', intent: { kind: args.mode === 'stop' ? 'dictate_stop' : 'dictate_start' } }
+  if (name === 'note_undo') return { kind: 'intent', intent: { kind: 'undo' } }
+  // "New note" with no stock opens the stock picker.
+  if (name === 'new_note' && !str(args.stock, 120)) return { kind: 'intent', intent: { kind: 'new_note' } }
   if (name === 'ask_memory' || name === 'search_memory') {
     const q = str(args.question ?? args.query, 1000)
     if (!q) return { kind: 'clarify', message: 'What should I ask?' }

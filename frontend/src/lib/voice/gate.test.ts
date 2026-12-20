@@ -22,7 +22,6 @@ describe('gate: always-on mic', () => {
     'please show me the matrix',
     'search for HDFC',
     'go back',
-    'new thinking board',
   ])('runs a command said to the app: %s', (t) => {
     expect(decide(t)).toBe('act')
   })
@@ -37,16 +36,21 @@ describe('gate: always-on mic', () => {
 
   it.each([
     'Infosys had a rough quarter honestly',
-    'infosys',
-    'recommendations',
     'yeah I think the margins will hold',
     'did you see what TCS did today',
     'so what about the thinking board meeting',
-    'yes',
-    'no',
-    '',
-  ])('ignores conversation: %s', (t) => {
-    expect(decide(t)).toBe('ignore')
+  ])('lets the AI judge anything longer than a word: %s', (t) => {
+    expect(decide(t)).toBe('llm')
+  })
+
+  it.each(['infosys', 'recommendations', 'hmm', 'okay', 'yes', 'no', ''])(
+    'drops one-word fillers, bare names and a lone yes/no: %s', (t) => {
+      expect(decide(t)).toBe('ignore')
+    })
+
+  it('never acts on a stock or page mentioned in passing', () => {
+    expect(decide('recommendations are due friday')).toBe('llm')
+    expect(decide('infosys looks cheap')).toBe('llm')
   })
 
   it('treats "Alpha ..." as addressed to the app, even without a verb', () => {
@@ -90,5 +94,18 @@ describe('answerDecision: replying to the assistant', () => {
     ['open the thinking board', 'act'],
   ])('%s -> %s', (t, want) => {
     expect(answer(t)).toBe(want)
+  })
+})
+
+describe('gate: speaking into an open note', () => {
+  const d = (t: string) => gate(t, parseCommand(t, { ...ctx, noteOpen: true }), { requireWake: false, pending: false })
+  it.each([
+    'under the thesis I want to say that SBI has been one of the longest running banks with lowest interest rates',
+    'in what changed, deposits grew faster than loans',
+    'thesis: SBI is the cheapest large bank',
+    'I want to say that asset quality keeps improving',
+    'in the meeting they were cautious',
+  ])('goes to the AI, which decides: %s', (t) => {
+    expect(d(t)).toBe('llm')
   })
 })

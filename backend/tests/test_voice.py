@@ -60,8 +60,8 @@ def test_log_entry_is_extracted_and_passed_through(fake):
     sent = client.calls[0]
     assert sent["tool_choice"] == "required"
     assert sent["extra_body"] == {"reasoning": {"enabled": False}}
-    # note_write and generate_brief are only offered when a note is open / to admins.
-    assert {t["function"]["name"] for t in sent["tools"]} == set(voice.ACTIONS) - {"note_write", "generate_brief"}
+    # Note actions are only offered with a note open; generate_brief only to admins.
+    assert {t["function"]["name"] for t in sent["tools"]} == set(voice.ACTIONS) - {"note_write", "dictation", "note_undo", "generate_brief"}
     # The model only sees ids it may pick from.
     nav = next(t for t in sent["tools"] if t["function"]["name"] == "navigate")
     assert nav["function"]["parameters"]["properties"]["destination"]["enum"] == ["cc:thinking", "recommendations"]
@@ -208,3 +208,17 @@ def test_ask_memory(fake):
         "name": "ask_memory", "args": {"question": "What did management say about margins?"}}
     assert _sanitize("ask_memory", {}) == {"name": "clarify", "args": {"message": "What should I ask?"}}
     assert _sanitize("search_memory", {"query": "Kotak capex"}) == {"name": "search_memory", "args": {"query": "Kotak capex"}}
+
+
+def test_dictation_and_undo_need_an_open_note():
+    assert _sanitize("dictation", {"mode": "start"}, note_open=True) == {"name": "dictation", "args": {"mode": "start"}}
+    assert _sanitize("dictation", {"mode": "stop"}, note_open=True) == {"name": "dictation", "args": {"mode": "stop"}}
+    assert _sanitize("note_undo", {}, note_open=True) == {"name": "note_undo", "args": {}}
+    assert _sanitize("dictation", {"mode": "start"})["name"] == "clarify"
+    tools = {t["function"]["name"] for t in voice_actions.tools(_req(note_open=True))}
+    assert {"note_write", "dictation", "note_undo"} <= tools
+    assert not {"note_write", "dictation", "note_undo"} & {t["function"]["name"] for t in voice_actions.tools(_req())}
+
+
+def test_new_note_without_a_stock_opens_the_picker():
+    assert _sanitize("new_note", {}) == {"name": "new_note", "args": {}}

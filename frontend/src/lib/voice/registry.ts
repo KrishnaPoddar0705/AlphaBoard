@@ -119,6 +119,6 @@ export function destinationById(id: string, list: Destination[] = DESTINATIONS):
 export const LLM_ACTIONS = [
   'navigate', 'open_stock', 'search_stock', 'log_entry', 'note_write', 'new_note',
   'add_recommendation', 'add_watchlist', 'add_coverage', 'add_contact',
-  'run_forensics', 'generate_brief', 'ask_memory', 'search_memory', 'clarify', 'ignore',
+  'run_forensics', 'generate_brief', 'ask_memory', 'search_memory', 'dictation', 'note_undo', 'clarify', 'ignore',
 ] as const
 export type LlmActionName = (typeof LLM_ACTIONS)[number]

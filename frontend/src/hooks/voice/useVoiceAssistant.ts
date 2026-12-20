@@ -35,6 +35,9 @@ export function useVoiceAssistant() {
   const pendingRef = useRef<Pending | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const busyRef = useRef(false)
+  // Phrases heard while the AI is answering: handled next, in order (the last few only).
+  const queueRef = useRef<string[]>([])
+  const handleRef = useRef<(text: string, spoken: boolean) => Promise<void>>(async () => {})
   // The question the assistant asked, and the command it was about; the next reply answers it.
   const followRef = useRef<FollowUp | null>(null)
   const commandRef = useRef('')
@@ -102,7 +105,7 @@ export function useVoiceAssistant() {
     const follow = followRef.current && !pendingRef.current && Date.now() - followRef.current.at < FOLLOW_UP_MS
       ? followRef.current : null
     let decision = spoken
-      ? gate(text, intent, { requireWake: wakeWordRequired(), pending: Boolean(pendingRef.current), questions: actions.onMemory })
+      ? gate(text, intent, { requireWake: wakeWordRequired(), pending: Boolean(pendingRef.current) })
       : intent.kind === 'llm' ? 'llm' : 'act'
     if (follow) {
       // An answer needs no command word. Only a clear new command ("open TCS") replaces the question.
@@ -117,8 +120,11 @@ export function useVoiceAssistant() {
     if (import.meta.env.DEV) console.info('[voice] heard', JSON.stringify(text), { decision, intent: intent.kind, noteOpen: Boolean(activeNote()), followUp: Boolean(follow) })
     if (decision === 'ignore') return
 
-    // One command at a time; a phrase heard mid-command is not queued behind it.
-    if (busyRef.current && spoken) return
+    // One AI call at a time; what is said meanwhile waits its turn rather than being lost.
+    if (busyRef.current && spoken) {
+      queueRef.current = [...queueRef.current, text].slice(-3)
+      return
+    }
     setTranscript(text)
 
     if (pendingRef.current) {
@@ -129,14 +135,6 @@ export function useVoiceAssistant() {
       return
     }
 
-    if (intent.kind === 'dictate_start' && activeNote()) {
-      setDictatingBoth(true)
-      setStatus('done')
-      setMessage('Dictating into the note. Say "new bullet", "new paragraph", "undo that", or "stop dictating".')
-      speak('Dictating')
-      return
-    }
-    if (intent.kind === 'dictate_stop') { setDictatingBoth(false); return finish({ message: 'Stopped dictating' }) }
     followRef.current = null
     if (decision === 'act') { commandRef.current = text; return finish(await actions.runIntent(intent)) }
 
@@ -169,15 +167,29 @@ export function useVoiceAssistant() {
         if (ctrl.signal.aborted) return
         return finish(o, spoken && !o.pending && !o.error)
       }
+      if (result.intent.kind === 'dictate_start') {
+        if (!activeNote()) return finish({ message: 'Open a Thinking Board note first.', error: true })
+        setDictatingBoth(true)
+        setStatus('done')
+        setMessage('Dictating into the note. Say "new bullet", "new paragraph", "scratch that", or "stop dictating".')
+        speak('Dictating')
+        return
+      }
+      if (result.intent.kind === 'dictate_stop') { setDictatingBoth(false); return finish({ message: 'Stopped dictating' }) }
       finish(await actions.runIntent(result.intent))
     } catch (err) {
       if (ctrl.signal.aborted) return
       finish({ message: err instanceof Error ? err.message : 'Something went wrong.', error: true }, spoken)
     } finally {
-      if (abortRef.current === ctrl) busyRef.current = false
+      if (abortRef.current === ctrl) {
+        busyRef.current = false
+        const next = queueRef.current.shift()
+        if (next) setTimeout(() => { void handleRef.current(next, true) }, 0)
+      }
     }
   }, [actions, cancel, confirm, dictate, finish])
 
+  useEffect(() => { handleRef.current = handle }, [handle])
   const onFinal = useCallback((text: string) => { void handle(text, true) }, [handle])
   const onError = useCallback((msg: string) => {
     // A pending write survives a mic problem; the buttons still work.
@@ -205,6 +217,7 @@ export function useVoiceAssistant() {
     stopSpeaking()
     abortRef.current?.abort()
     busyRef.current = false
+    queueRef.current = []
     followRef.current = null
     setDictatingBoth(false)
     setPendingBoth(null)

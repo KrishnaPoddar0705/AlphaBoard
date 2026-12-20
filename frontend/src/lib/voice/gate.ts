@@ -2,17 +2,18 @@ import { normalizeText } from './stockMatch'
 import type { Intent } from './parse'
 
 /**
- * Decides whether something heard while the mic is always on was said *to the app*.
+ * Decides what happens to something heard while the mic is always on. The AI decides
+ * whether it was meant for the app; this only keeps obvious non-commands from costing a
+ * call, and keeps instant commands instant.
  *
- * The browser cannot tell voices apart, so this goes by what was said:
- * - "Alpha ..." / "Hey Alpha ..." / "AlphaBoard ..." is always addressed to the app.
- * - Otherwise it must start with a command verb ("open TCS", "log a call with ...").
- *   A bare stock or page name ("...Infosys had a rough quarter...") is conversation.
- * - With `requireWake` on, only "Alpha ..." counts.
- * - While a save waits for confirmation, a plain yes/no is accepted too.
- *
- * Commands the fast path resolved run at once; verb-led ones it could not resolve go to
- * the LLM, which is told the mic is always on and may still answer `ignore`.
+ * - Verb-led ("open TCS", "go to recommendations") or "Alpha ..." that the fast path
+ *   resolves: run at once, no AI.
+ * - Everything else with two or more words: to the AI, which is told the mic is always
+ *   on and answers `ignore` for conversation. A bare stock or page name said in passing
+ *   is never acted on by the fast path; the AI judges it in context.
+ * - Dropped here: silence, one-word fillers ("hmm", "okay"), a lone yes/no with nothing
+ *   waiting for it, and -- with `requireWake` on -- anything not starting with "Alpha".
+ * - While a save waits for confirmation, a plain yes/no is accepted.
  */
 export type GateDecision = 'act' | 'llm' | 'ignore'
 
@@ -24,7 +25,7 @@ const VERBS = [
   'head', 'visit', 'load', 'search', 'find', 'look up', 'lookup', 'log', 'record', 'note down', 'add', 'create',
   'start', 'make', 'new', 'capture', 'jot', 'go back', 'back', 'forward', 'help', 'what can i say', 'what can you do',
   'write', 'type', 'insert', 'put down', 'dictate', 'begin', 'stop dictating', 'end dictation', 'undo', 'scratch that',
-  'delete that', 'run', 'generate', 'buy', 'sell', 'save',
+  'delete that', 'run', 'generate', 'buy', 'sell', 'save', 'ask', 'take notes',
 ]
 const COMMAND_START = new RegExp(`^${POLITE}(?:${VERBS.join('|')})\\b`)
 
@@ -32,10 +33,7 @@ export function isWoken(transcript: string): boolean {
   return WAKE.test(normalizeText(transcript))
 }
 
-// On Institutional Memory, a spoken question is a command: "what did management say about margins".
-const QUESTION_START = new RegExp(`^${POLITE}(?:what|how|why|when|who|whom|which|where|is|are|was|were|does|did|do|has|have|can|could|should|would|will|summari[sz]e|compare|tell me|explain|list|give me|show me)\\b`)
-
-export function gate(transcript: string, intent: Intent, opts: { requireWake: boolean; pending: boolean; questions?: boolean }): GateDecision {
+export function gate(transcript: string, intent: Intent, opts: { requireWake: boolean; pending: boolean }): GateDecision {
   const said = normalizeText(transcript)
   if (!said) return 'ignore'
   const woken = WAKE.test(said)
@@ -47,8 +45,9 @@ export function gate(transcript: string, intent: Intent, opts: { requireWake: bo
   if (!rest) return 'ignore'
   // A lone yes/no with nothing waiting is someone else's conversation.
   if (intent.kind === 'confirm' || intent.kind === 'cancel') return 'ignore'
-  if (!woken && !COMMAND_START.test(rest) && !(opts.questions && QUESTION_START.test(rest))) return 'ignore'
-  return intent.kind === 'llm' ? 'llm' : 'act'
+  if (woken || COMMAND_START.test(rest)) return intent.kind === 'llm' ? 'llm' : 'act'
+  // Not led by a command: the AI decides. One word on its own is a filler, not a command.
+  return rest.split(' ').length >= 2 ? 'llm' : 'ignore'
 }
 
 /**

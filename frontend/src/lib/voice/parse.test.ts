@@ -101,9 +101,9 @@ describe('parseCommand: other intents', () => {
     expect(parse(said).kind).toBe(kind)
   })
 
-  it('new note', () => {
-    expect(parse('new thinking board')).toEqual({ kind: 'new_note' })
-    expect(parse('start a note for infosys')).toMatchObject({ kind: 'new_note', stock: { ticker: 'INFY.NS' } })
+  it('new notes are the AI\'s', () => {
+    expect(parse('new thinking board').kind).toBe('llm')
+    expect(parse('start a note for infosys').kind).toBe('llm')
   })
 
   it('sends writes and anything unclear to the LLM', () => {

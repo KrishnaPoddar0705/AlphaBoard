@@ -172,6 +172,5 @@ export function useVoiceActions() {
   return {
     destinations, screen, loadStocks, prefetch, runIntent, runPending,
     prepareWrite: writes.prepare, prepareLog: writes.prepareLog, canBrief: role === 'admin',
-    onMemory: location.pathname === '/research',
   }
 }

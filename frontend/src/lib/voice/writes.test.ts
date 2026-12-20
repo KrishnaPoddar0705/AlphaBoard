@@ -60,13 +60,15 @@ describe('confirm card text', () => {
 describe('gate: new command words', () => {
   const decide = (t: string) => gate(t, parseCommand(t, { destinations: DESTS, stocks: STOCKS, noteOpen: true }), { requireWake: false, pending: false })
   it.each([
-    ['add a bullet: margins expanding', 'act'],
-    ['start dictating', 'act'],
-    ['undo that', 'act'],
+    ['add a bullet: margins expanding', 'llm'],
+    ['start dictating', 'llm'],
+    ['undo that', 'llm'],
+    ['ask the brain what management said about margins', 'llm'],
     ['buy ITC at 450 on FMCG margins', 'llm'],
     ['run forensics on TCS', 'llm'],
     ['write under what changed that pricing held', 'llm'],
-    ['the margins were great honestly', 'ignore'],
+    ['the margins were great honestly', 'llm'],
+    ['hmm', 'ignore'],
   ])('%s -> %s', (t, want) => {
     expect(decide(t)).toBe(want)
   })
@@ -74,16 +76,20 @@ describe('gate: new command words', () => {
 
 describe('Institutional Memory by voice', () => {
   const ctx = { destinations: DESTS, stocks: STOCKS }
-  it('asks with the user\'s wording, from anywhere', () => {
-    expect(parseCommand('Ask the brain what management said about margins?', ctx))
-      .toEqual({ kind: 'ask_memory', question: 'what management said about margins?' })
-    expect(parseCommand('search the library for Kotak capex', ctx)).toEqual({ kind: 'search_memory', query: 'Kotak capex' })
+  it('goes to the AI, not the instant rules (nor the header stock search)', () => {
+    expect(parseCommand('Ask the brain what management said about margins?', ctx).kind).toBe('llm')
+    expect(parseCommand('search the library for Kotak capex', ctx).kind).toBe('llm')
+    expect(parseCommand('search for HDFC', ctx).kind).not.toBe('llm')
   })
-  it('on the memory screen a spoken question is a command; elsewhere it is conversation', () => {
+  it('a spoken question goes to the AI on any screen', () => {
     const t = 'what did management say about margins last quarter'
-    const intent = parseCommand(t, ctx)
-    expect(gate(t, intent, { requireWake: false, pending: false, questions: true })).toBe('llm')
-    expect(gate(t, intent, { requireWake: false, pending: false })).toBe('ignore')
+    expect(gate(t, parseCommand(t, ctx), { requireWake: false, pending: false })).toBe('llm')
+  })
+  it('maps the AI\'s note actions to what the browser runs', () => {
+    expect(v('dictation', { mode: 'start' })).toEqual({ kind: 'intent', intent: { kind: 'dictate_start' } })
+    expect(v('dictation', { mode: 'stop' })).toEqual({ kind: 'intent', intent: { kind: 'dictate_stop' } })
+    expect(v('note_undo', {})).toEqual({ kind: 'intent', intent: { kind: 'undo' } })
+    expect(v('new_note', {})).toEqual({ kind: 'intent', intent: { kind: 'new_note' } })
   })
   it('validates the AI answer', () => {
     expect(v('ask_memory', { question: 'Who is the CFO of TCS?' })).toEqual({ kind: 'intent', intent: { kind: 'ask_memory', question: 'Who is the CFO of TCS?' } })

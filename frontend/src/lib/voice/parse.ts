@@ -5,7 +5,8 @@ import type { NoteStyle } from './noteBridge'
 /**
  * The fast path: turns a transcript into an intent with no network call.
  *
- * Covers navigation, opening a stock, yes/no, back/forward and help. Anything it cannot
+ * Covers navigation, opening a stock, search, yes/no, back/forward and help. Writing in
+ * Thinking Board notes and Institutional Memory are deliberately left to the LLM. Anything it cannot
  * place confidently comes back as `{ kind: 'llm' }`, and the caller sends it to the
  * backend fallback (backend/app/voice.py). It never guesses at a write: "log ..." always
  * goes to the LLM, which extracts the fields, and the browser then asks to confirm.
@@ -34,7 +35,7 @@ export type Intent =
 export interface ParseContext {
   destinations: Destination[]
   stocks: VoiceStock[]
-  /** A Thinking Board note is open, so "add a bullet ..." / "write ..." go into it. */
+  /** A Thinking Board note is open. Note commands go to the LLM, which is told so. */
   noteOpen?: boolean
 }
 
@@ -53,46 +54,7 @@ const HELP = new Set(['help', 'what can i say', 'what can you do', 'commands', '
 const BACK = new Set(['back', 'go back', 'previous page', 'go to previous page', 'back please'])
 const FORWARD = new Set(['forward', 'go forward', 'next page'])
 const UNDO = new Set(['undo', 'undo that', 'scratch that', 'delete that', 'take that back', 'remove that'])
-const DICTATE_START = /^(?:start|begin)\s+(?:dictating|dictation|taking notes|writing)$|^(?:dictate|dictation mode|take notes)$/
 const DICTATE_STOP = /^(?:stop|end|finish|exit)\s+(?:dictating|dictation|taking notes|writing)$/
-
-// On the ORIGINAL transcript, so the note gets the user's casing and punctuation.
-const LEAD = /^\W*(?:(?:(?:hey|ok|okay|hi)\s+)?alpha(?:\s*board)?|ok(?:ay)?|please|can you|could you|would you|just)[\s,]+/i
-const NOTE_WRITE = /^(add|write|type|insert|put down|jot down)\s+(?:(?:a|an|the)\s+)?(?:new\s+)?(bullet points?|bullets?|points?|headings?|header|title|tasks?|to-?dos?|paragraph|line|sentence)?(?:\s+(?:that\s+says|saying))?[\s:,\-\u2013]*([\s\S]+)$/i
-const STYLE_OF: Record<string, NoteStyle> = { bullet: 'bullet', point: 'bullet', heading: 'heading', header: 'heading',
-  title: 'heading', task: 'task', todo: 'task', 'to-do': 'task', paragraph: 'paragraph', line: 'paragraph', sentence: 'paragraph' }
-
-/**
- * "add a bullet: margins expanding" / "write guidance was cut" while a note is open.
- * A bare "add ..." without a block word may mean coverage or a watchlist, so it is left
- * for the LLM, as is anything aimed at a section ("under what changed ...").
- */
-export function parseNoteWrite(transcript: string): { text: string; style: NoteStyle } | null {
-  let s = transcript.trim()
-  for (let i = 0; i < 4 && LEAD.test(s); i++) s = s.replace(LEAD, '')
-  const m = s.match(NOTE_WRITE)
-  if (!m) return null
-  const verb = m[1].toLowerCase()
-  const block = m[2]?.toLowerCase().replace(/s$/, '').replace(/ point$/, '')
-  const text = m[3].trim()
-  if (!text || /^(?:under|in the|to the|into the)\b/i.test(text)) return null
-  if (!block && verb !== 'write' && verb !== 'type' && verb !== 'jot down' && verb !== 'put down') return null
-  return { text, style: block ? STYLE_OF[block] ?? 'paragraph' : 'paragraph' }
-}
-
-// "ask the brain what management said about margins", on the original transcript.
-const ASK = /^ask\s+(?:(?:the\s+)?(?:brain|memory|institutional memory|library|research library)\s*)?(?:about\s+|whether\s+|if\s+)?[:,]?\s*([\s\S]{3,})$/i
-const MEMORY_SEARCH = /^search\s+(?:the\s+)?(?:brain|memory|institutional memory|library|research library|reports)\s+(?:for\s+)?([\s\S]{2,})$/i
-
-/** A question for Institutional Memory, with the user's own wording. */
-export function parseMemoryAsk(transcript: string): Intent | null {
-  let s = transcript.trim()
-  for (let i = 0; i < 4 && LEAD.test(s); i++) s = s.replace(LEAD, '')
-  const search = s.match(MEMORY_SEARCH)
-  if (search) return { kind: 'search_memory', query: search[1].trim().replace(/[?.!]+$/, '') }
-  const ask = s.match(ASK)
-  return ask ? { kind: 'ask_memory', question: ask[1].trim() } : null
-}
 
 /** While dictating: control phrases, or text for the note. */
 export type DictationStep =
@@ -112,8 +74,6 @@ const NAV_VERB = /^(?:go to|goto|go|open up|open|show me|show|take me to|take me
 const SEARCH_VERB = /^(?:search for|search|find|look up|lookup)\s+(.+)$/
 // Any of these first words means the user is describing something to save.
 const WRITE_VERB = /^(?:log|record|note|add|create an entry|new entry|capture|jot)\b/
-const NEW_NOTE = /^(?:new|create|start|make)\s+(?:a\s+)?(?:new\s+)?(?:thinking board|board|note|thinking note)(?:\s+note)?(?:\s+(?:for|on)\s+(.+))?$/
-
 function stripFiller(t: string): string {
   let s = t
   for (let changed = true; changed;) {
@@ -195,22 +155,6 @@ export function parseCommand(transcript: string, ctx: ParseContext): Intent {
   if (HELP.has(t)) return { kind: 'help' }
   if (BACK.has(t)) return { kind: 'back' }
   if (FORWARD.has(t)) return { kind: 'forward' }
-  if (DICTATE_START.test(t)) return { kind: 'dictate_start' }
-  if (DICTATE_STOP.test(t)) return { kind: 'dictate_stop' }
-  if (ctx.noteOpen && UNDO.has(t)) return { kind: 'undo' }
-  if (ctx.noteOpen) {
-    const w = parseNoteWrite(transcript)
-    if (w) return { kind: 'note_write', ...w }
-  }
-  const memory = parseMemoryAsk(transcript)
-  if (memory) return memory
-
-  const newNote = t.match(NEW_NOTE)
-  if (newNote) {
-    if (!newNote[1]) return { kind: 'new_note' }
-    const m = matchStock(newNote[1], ctx.stocks)
-    return m && m.score >= STOCK_MIN ? { kind: 'new_note', stock: m.stock } : { kind: 'llm' }
-  }
 
   const nav = t.match(NAV_VERB)
   if (nav) {
@@ -219,7 +163,8 @@ export function parseCommand(transcript: string, ctx: ParseContext): Intent {
   }
 
   const search = t.match(SEARCH_VERB)
-  if (search) {
+  // "search the library / brain / reports for ..." is Institutional Memory: the LLM's.
+  if (search && !/^(?:the\s+)?(?:library|research library|brain|memory|institutional memory|reports)\b/.test(search[1])) {
     const q = cleanTarget(search[1])
     const m = matchStock(q, ctx.stocks)
     if (m && m.score >= BARE_STOCK_MIN) return { kind: 'open_stock', stock: m.stock }

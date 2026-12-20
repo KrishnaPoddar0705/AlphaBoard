@@ -12,7 +12,7 @@ from typing import Any, Dict, List
 ACTIONS = (
     "navigate", "open_stock", "search_stock", "log_entry", "note_write", "new_note",
     "add_recommendation", "add_watchlist", "add_coverage", "add_contact",
-    "run_forensics", "generate_brief", "ask_memory", "search_memory", "clarify", "ignore",
+    "run_forensics", "generate_brief", "ask_memory", "search_memory", "dictation", "note_undo", "clarify", "ignore",
 )
 IMPACTS = ("positive", "neutral", "negative")
 NOTE_STYLES = ("paragraph", "bullet", "heading", "task")
@@ -55,9 +55,9 @@ def tools(req: Any) -> List[Dict[str, Any]]:
              "contacts": {"type": "array", "items": {"type": "string"}, "description": "Names of people met, as said"},
              "open_questions": {"type": "string", "description": "Follow-ups or open questions the user mentioned"}},
             ["stock", "type_id", "date", "kta"]),
-        _fn("new_note", "Start a new Thinking Board note for a covered stock, optionally with first text for its thesis.",
+        _fn("new_note", "Start a new Thinking Board note for a covered stock, optionally with first text for its thesis. Without a stock, opens the stock picker.",
             {"stock": STOCK, "text": {"type": "string", "description": "What the user dictated for the note, in their words"}},
-            ["stock"]),
+            []),
         _fn("add_recommendation", "Open a new BUY or SELL recommendation (a stock call).",
             {"stock": STOCK, "action": {"type": "string", "enum": ["BUY", "SELL"]},
              "entry_price": {"type": "number", "description": "Only if the user said a price"},
@@ -87,6 +87,9 @@ def tools(req: Any) -> List[Dict[str, Any]]:
                         "style": {"type": "string", "enum": list(NOTE_STYLES)},
                         "section": {"type": "string", "description": "A section heading of the note to write under, if the user named one"}},
                        ["text"]))
+        out.append(_fn("dictation", "Start or stop dictation: while on, everything the user says is written into the open note.",
+                       {"mode": {"type": "string", "enum": ["start", "stop"]}}, ["mode"]))
+        out.append(_fn("note_undo", "Undo the last change in the open note (\"undo that\", \"scratch that\").", {}, []))
     if req.can_brief:
         out.append(_fn("generate_brief", "Generate the desk's daily or weekly brief now.",
                        {"kind": {"type": "string", "enum": ["daily", "weekly"]}}, ["kind"]))
@@ -124,7 +127,14 @@ def sanitize(raw: Dict[str, Any], req: Any) -> Dict[str, Any]:
         text = _s(args.get(key) or args.get("question") or args.get("query"), 1000)
         return {"name": name, "args": {key: text}} if text else _clarify("What should I ask?")
 
+    if name in ("dictation", "note_undo"):
+        if not req.note_open:
+            return _clarify("Open a Thinking Board note first.")
+        return {"name": name, "args": {"mode": "stop" if args.get("mode") == "stop" else "start"} if name == "dictation" else {}}
+
     stock = _s(args.get("stock") if "stock" in args else args.get("query"), 120)
+    if name == "new_note" and not stock:
+        return {"name": name, "args": {}}
     needs_stock = name not in ("note_write", "generate_brief", "clarify")
     if needs_stock and not stock:
         return _clarify("Which stock?")

@@ -3,7 +3,8 @@ import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { TaskList, TaskItem } from '@tiptap/extension-list'
 import { appendDictation, cleanDictation, nodesFor, noteSections, registerNote, undoInNote, writeToNote } from './noteBridge'
-import { parseDictation, parseNoteWrite } from './parse'
+import { parseCommand, parseDictation } from './parse'
+import { availableDestinations } from './registry'
 
 const STARTER = {
   type: 'doc',
@@ -96,21 +97,18 @@ describe('dictation', () => {
   })
 })
 
-describe('parseNoteWrite (fast path, note open)', () => {
+describe('note commands go to the AI, not the instant rules', () => {
+  const ctx = { destinations: availableDestinations({ paperPortfolioEnabled: true, role: 'analyst', isDev: false }), stocks: [], noteOpen: true }
   it.each([
-    ['Add a bullet: margins expanding on pricing', 'bullet', 'margins expanding on pricing'],
-    ['add bullet point capex is front-loaded', 'bullet', 'capex is front-loaded'],
-    ['Write Guidance was cut to 8%.', 'paragraph', 'Guidance was cut to 8%.'],
-    ['Alpha, add a heading Risks', 'heading', 'Risks'],
-    ['add a task follow up with IR on capex', 'task', 'follow up with IR on capex'],
-    ['please add a to-do: check receivables', 'task', 'check receivables'],
-  ])('%s', (said, style, text) => {
-    expect(parseNoteWrite(said)).toEqual({ style, text })
-  })
-  it('leaves ambiguous or section-aimed writes to the LLM', () => {
-    expect(parseNoteWrite('add HDFC Bank to my watchlist')).toBeNull()
-    expect(parseNoteWrite('write under what changed: margins up')).toBeNull()
-    expect(parseNoteWrite('open TCS')).toBeNull()
+    'Add a bullet: margins expanding on pricing',
+    'Write Guidance was cut to 8%.',
+    'add a heading Risks',
+    'start dictating',
+    'undo that',
+    'new thinking board',
+    'start a note for TCS',
+  ])('%s', (said) => {
+    expect(parseCommand(said, ctx).kind).toBe('llm')
   })
 })
 
