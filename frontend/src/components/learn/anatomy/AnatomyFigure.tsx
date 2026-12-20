@@ -1,9 +1,12 @@
 import { useMemo } from 'react'
+import { useReducedMotion } from 'framer-motion'
 import type { LearnMap } from '@/lib/learn'
 import { Dots, Line, Solid } from '../iso/draw'
 import { useTour } from '../useTour'
 import { buildBench, VIEW } from './stations'
 import StageDetail from './StageDetail'
+import StationArt from './StationArt'
+import StationZoom from './StationZoom'
 
 const KIND_LABEL = { source: 'Raw source', process: 'Processing', company: 'This company', channel: 'Route to market', customer: 'End demand' } as const
 
@@ -18,35 +21,42 @@ export default function AnatomyFigure({ map }: { map: LearnMap }) {
   const art = useMemo(() => buildBench(stages), [stages])
   const companyAt = Math.max(0, stages.findIndex((s) => s.kind === 'company'))
   const { active, touring, pick } = useTour(stages.length)
+  const motion = !useReducedMotion()
 
   return (
     <section className="lr-plate" aria-label="Industry value chain">
       <PlateCorners fig="Fig 1" title={map.industry.name || 'Value chain'} hint={touring ? 'Touring · tap a station' : 'Tap a station'}
         readout={`${stages.length} stages · you are at ${companyAt + 1}`} />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="flex flex-col gap-4">
         <div className="-mx-2 overflow-x-auto px-2 pb-1">
-          <div className="relative min-w-[920px] md:min-w-[760px]">
+          <div className="relative" style={{ minWidth: Math.max(760, stages.length * 250) }}>
             <svg className="iso-svg" viewBox={`0 0 ${VIEW.w} ${VIEW.h}`} role="img" aria-label={`Value chain of ${map.industry.name}`}>
-              {art.feet.map((f) => <Solid key={f.key} paths={f.paths} tone="lo" crease="none" />)}
+              {art.feet.map((f) => <Solid key={f.key} paths={f.paths} tone={f.tone} crease="none" />)}
               {art.bench.map((b) => <Solid key={b.key} paths={b.paths} tone="lo" halo />)}
-              <Line d={art.ticks} tone="lo" />
-              {art.stations.map((st) => (
-                <g key={st.id}>
-                  <g className="lr-station" data-active={st.index === active ? '' : undefined}
-                    data-dim={st.index !== active ? '' : undefined}
-                    onClick={() => pick(st.index)} onMouseEnter={() => pick(st.index)}
-                    role="button" tabIndex={0} aria-label={stages[st.index].label}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') pick(st.index) }}>
-                    {st.parts.map((p) => <Solid key={p.key} paths={p.paths} tone={p.tone ?? 'mid'} lit={p.lit} halo={p.halo} />)}
-                    <Dots points={st.screws} size={0.9} tone="mid" />
-                  </g>
-                  {st.index < art.belts.length && (
-                    <g>
-                      <Solid paths={art.belts[st.index].paths} tone="lo" />
-                      <Line d={art.belts[st.index].flow} tone={st.index === companyAt || st.index + 1 === companyAt ? 'lit' : 'mid'} flow />
-                      <Dots points={art.belts[st.index].rollers} size={1} tone="lo" />
+              <Solid paths={art.ruler.paths} tone="lo" crease="none" />
+              <Line d={art.ruler.minor} tone="lo" />
+              <Line d={art.ruler.major} tone="mid" />
+              {art.belts.map((belt, i) => (
+                <g key={`belt-${i}`}>
+                  <Solid paths={belt.paths} tone="lo" />
+                  <Dots points={belt.rollers} size={0.9} tone="lo" />
+                  <Line d={belt.flow} tone={i === companyAt || i + 1 === companyAt ? 'lit' : 'mid'} flow />
+                  {motion && [0, 1, 2].map((g) => (
+                    <g key={g} className="lr-good" aria-hidden>
+                      <rect x={-3} y={-5} width={6} height={4.4} rx={0.6} />
+                      <animateMotion dur="4.8s" begin={`${g * 1.6 + i * 0.4}s`} repeatCount="indefinite" path={belt.flow} />
                     </g>
-                  )}
+                  ))}
+                  <Line d={belt.rails} tone="mid" />
+                </g>
+              ))}
+              {art.stations.map((st) => (
+                <g key={st.id} className="lr-station" data-active={st.index === active ? '' : undefined}
+                  data-dim={st.index !== active ? '' : undefined}
+                  onClick={() => pick(st.index)} onMouseEnter={() => pick(st.index)}
+                  role="button" tabIndex={0} aria-label={stages[st.index].label}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') pick(st.index) }}>
+                  <StationArt st={st} motion={motion} />
                 </g>
               ))}
             </svg>
@@ -65,7 +75,10 @@ export default function AnatomyFigure({ map }: { map: LearnMap }) {
             })}
           </div>
         </div>
-        <StageDetail map={map} stage={stages[active]} index={active} />
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          {art.stations[active] && <StationZoom st={art.stations[active]} stage={stages[active]} motion={motion} />}
+          <StageDetail map={map} stage={stages[active]} index={active} />
+        </div>
       </div>
       <Legend />
     </section>

@@ -2,7 +2,7 @@ import type { LearnMap, Stage } from '@/lib/learn'
 
 const MARGIN_BARS = { thin: 1, moderate: 2, fat: 3 } as const
 
-/** The panel beside the bench: the stage the tour is on, and where the company sits. */
+/** Beside the close-up: the stage the tour is on, where the company sits, what it sells. */
 export default function StageDetail({ map, stage, index }: { map: LearnMap; stage?: Stage; index: number }) {
   if (!stage) return null
   const company = stage.kind === 'company'
@@ -32,7 +32,7 @@ export default function StageDetail({ map, stage, index }: { map: LearnMap; stag
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-2 font-mono text-[11px] leading-snug">
+      <div className="grid content-start grid-cols-2 gap-2 font-mono text-[11px] leading-snug">
         <div className="rounded-md border border-[#D7D0C2] p-2">
           <p className="text-[10px] uppercase tracking-[0.1em] text-[#2F8F5B]">Edge</p>
           <p className="mt-0.5 text-[#4A463D]">{map.position.edge || '–'}</p>

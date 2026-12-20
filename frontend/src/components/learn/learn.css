@@ -20,6 +20,17 @@
 .lr-tag[data-active] .lr-tag-label { text-decoration: underline; text-underline-offset: 3px; }
 .lr-tag[data-company] .lr-tag-label, .lr-tag[data-company] .lr-tag-kind { color: #D9481C; }
 
+/* Smoke from stacks and towers: puffs that rise, swell and fade. Paper ink, not a glow. */
+.lr-smoke circle { fill: #B9B2A2; opacity: 0; transform-box: fill-box; transform-origin: center;
+  animation: lr-puff 4.2s cubic-bezier(.25,.6,.35,1) infinite; }
+@keyframes lr-puff {
+  0% { opacity: 0; transform: translate(0, 0) scale(.6); }
+  15% { opacity: .55; }
+  100% { opacity: 0; transform: translate(6px, -30px) scale(2.6); }
+}
+/* Goods riding the conveyors between stations. */
+.lr-good rect { fill: #FFFDF6; stroke: #4A463D; stroke-width: .6; }
+
 /* Act 2 */
 .lr-col-head { font: 600 10px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .1em; fill: #8A8476; }
 .lr-ribbon { stroke-opacity: .2; transition: stroke-opacity 260ms; }
@@ -43,6 +54,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .lr-station, .lr-step, .lr-fade { transition: none; animation: none; }
+  .lr-smoke, .lr-good { display: none; }
 }
 
 /* Phones pan the canvases sideways; keep the station tags to their names. */
