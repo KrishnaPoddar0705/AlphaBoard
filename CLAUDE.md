@@ -121,6 +121,15 @@ override with `FORENSICS_MODEL`). It writes `cc_forensic_reports` with the calle
 so RLS scopes it -- needs `database/migration_command_center_forensics.sql`. Formulas live in
 `forensics/calc.py` and `forensics/checks.py`; never let the LLM compute a number.
 
+Command Center > Learn (`?view=learn&s=SYMBOL`) takes any company or ticker and draws three
+canvases: the industry value chain as isometric stations (a port of the anatomy skill's kit in
+`frontend/src/components/learn/iso/`), a revenue -> cost bucket -> input -> root raw material
+teardown, and a factor board. `backend/app/learn`: Screener's expense schedules give the filed
+buckets, one OpenRouter call (`LEARN_MODEL`) gives structure only (stages, input split, a proxy
+key from `learn/catalog.py`), and `learn/factors.py` computes every number (correlation, beta,
+AR(1) baseline, margin bps) from Yahoo chart-API weekly closes. Maps are cached in memory and in
+`learn_maps` (needs `database/migrations/migration_add_learn_maps.sql`) for 7 days.
+
 Optional: `DRISHTI_API_KEY` (Fly secret). Feeds the Thinking Board's concall, announcements,
 news and results connectors (`backend/app/research_sources.py`). Without it those fall back to
 Screener.in / Yahoo. `/api/board/sources/*` is the one FastAPI route that verifies the caller's
