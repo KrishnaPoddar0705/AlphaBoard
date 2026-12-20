@@ -195,3 +195,15 @@ export function bandFor(score: number | null): string {
   if (score === null) return 'Not scored'
   return score >= 55 ? 'High' : score >= 35 ? 'Elevated' : score >= 20 ? 'Moderate' : 'Low'
 }
+
+export interface StockProfile { symbol: string; name: string | null; sector: string | null; industry: string | null; source: string | null }
+
+/** Sector and industry of any listed company (backend/app/stock_profile.py). */
+export async function getStockProfile(symbol: string, name = ''): Promise<StockProfile> {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session?.access_token) throw new Error('Not signed in yet. Reload and try again.')
+  const res = await api.get<StockProfile>('/api/command-center/stock-profile', {
+    params: { symbol, name }, headers: { Authorization: `Bearer ${session.access_token}` }, timeout: 30_000,
+  })
+  return res.data
+}

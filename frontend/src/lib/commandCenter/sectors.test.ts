@@ -1,23 +1,19 @@
-import { describe, it, expect } from 'vitest'
-import { canonicalSector, sectorOptions } from './sectors'
+import { describe, expect, it } from 'vitest'
+import { deskSectorFor } from './sectors'
 
-describe('sectorOptions', () => {
-  it('lists each sector once, sorted, ignoring blanks and case', () => {
-    const board = [
-      { sector: 'Real Estate' }, { sector: null }, { sector: ' Banks ' },
-      { sector: 'banks' }, { sector: '' }, { sector: 'Chemicals' },
-    ]
-    expect(sectorOptions(board)).toEqual(['Banks', 'Chemicals', 'Real Estate'])
+describe('deskSectorFor', () => {
+  const desk = ['Auto', 'Banks', 'Metals', 'IT Services']
+  it('uses an exact desk sector, ignoring case', () => {
+    expect(deskSectorFor(['banks', 'Private Sector Bank'], desk)).toBe('Banks')
   })
-})
-
-describe('canonicalSector', () => {
-  it('snaps to an existing sector that differs only by case or spacing', () => {
-    expect(canonicalSector('  real   estate ', ['Banks', 'Real Estate'])).toBe('Real Estate')
+  it('snaps to a desk sector named inside the found one', () => {
+    expect(deskSectorFor(['Non - Ferrous Metals', 'Aluminium'], desk)).toBe('Metals')
+    expect(deskSectorFor(['Auto Components', 'Auto Components & Equipments'], desk)).toBe('Auto')
   })
-
-  it('keeps a new sector as typed, tidied', () => {
-    expect(canonicalSector(' Capital  Goods ', ['Banks'])).toBe('Capital Goods')
-    expect(canonicalSector('   ', ['Banks'])).toBe('')
+  it('falls back to the found sector, tidied', () => {
+    expect(deskSectorFor(['  Technology   Hardware ', null], desk)).toBe('Technology Hardware')
+  })
+  it('is empty when nothing was found', () => {
+    expect(deskSectorFor([null, undefined, ''], desk)).toBe('')
   })
 })

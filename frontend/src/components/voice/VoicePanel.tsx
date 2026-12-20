@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Loader2, Volume2, VolumeX, X } from 'lucide-react'
+import { Check, Loader2, Square, Volume2, VolumeX, X } from 'lucide-react'
 import type { VoiceStatus } from '@/hooks/voice/useVoiceAssistant'
 import type { Pending } from '@/hooks/voice/useVoiceActions'
 import { HELP_TEXT } from '@/hooks/voice/useVoiceActions'
@@ -18,6 +18,10 @@ interface Props {
   /** Everything heard goes into the open note. */
   dictating: boolean
   shortcut: string
+  /** The voice agent's progress, one line per screen it worked on. */
+  steps: string[]
+  agentRunning: boolean
+  onStop: () => void
   onSubmitText: (text: string) => void
   onConfirm: () => void
   onCancel: () => void
@@ -62,6 +66,7 @@ export default function VoicePanel(p: Props) {
   return (
     <div
       role="dialog"
+      data-voice-ui
       aria-label="Voice assistant"
       className="fixed inset-x-3 bottom-[9.5rem] z-50 rounded-xl border border-[#D7D0C2] bg-[#FBF7ED] p-3 shadow-xl sm:inset-x-auto sm:bottom-24 sm:right-6 sm:w-[380px]"
     >
@@ -98,6 +103,25 @@ export default function VoicePanel(p: Props) {
         <p className={`mt-1.5 font-mono text-[11.5px] leading-snug ${p.status === 'error' ? 'text-[#B23B2A]' : 'text-[#3F3C35]'}`} aria-live="polite">
           {p.message}
         </p>
+      )}
+      {p.steps.length > 0 && (
+        <ol className="mt-2 flex max-h-40 flex-col gap-1 overflow-y-auto border-l border-[#D7D0C2] pl-2.5" aria-label="Steps">
+          {p.steps.map((line, i) => {
+            const current = p.agentRunning && i === p.steps.length - 1
+            return (
+              <li key={i} className={`flex items-center gap-1.5 font-mono text-[11px] leading-snug ${current ? 'text-[#1C1B17]' : 'text-[#8B857A]'}`}>
+                {current ? <Loader2 className="h-3 w-3 flex-none animate-spin text-[#2C4F7C]" /> : <Check className="h-3 w-3 flex-none text-[#2F8F5B]" />}
+                {line}
+              </li>
+            )
+          })}
+        </ol>
+      )}
+      {p.agentRunning && (
+        <button type="button" onClick={p.onStop}
+          className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-[#D7D0C2] px-2 py-1 font-mono text-[11px] text-[#1C1B17] hover:border-[#1C1B17]">
+          <Square className="h-3 w-3" /> Stop (or say &ldquo;stop&rdquo;)
+        </button>
       )}
       {p.status === 'question' && (
         <p className="mt-1 font-mono text-[10.5px] leading-snug text-[#8B857A]">

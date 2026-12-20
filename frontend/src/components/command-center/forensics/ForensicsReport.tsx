@@ -25,13 +25,13 @@ interface Props {
 /**
  * One company's forensic report. It opens on the red flags as flashcards (FlagDeck) to
  * read, comment on and acknowledge; the full report -- summary, gaps, checklist, closing
- * page -- folds open below. A flag or pattern member opens its checklist row and scrolls
+ * page -- follows below them, open from the start (the header folds it away). A flag or pattern member opens its checklist row and scrolls
  * to it: the drill-down to formula, inputs, history and source.
  */
 export default function ForensicsReport({ report, coverageId, ticker, runFinishedAt, onRerun, rerunning = false }: Props) {
   const sheet = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState<Set<string>>(() => new Set())
-  const [full, setFull] = useState(false)
+  const [full, setFull] = useState(true)
 
   const toggle = (id: string) => setOpen((s) => {
     const next = new Set(s)
@@ -96,7 +96,7 @@ export default function ForensicsReport({ report, coverageId, ticker, runFinishe
         </span>
       </button>
 
-      {/* Mounted only once opened; the PDF opens it before printing. */}
+      {/* Open by default; the PDF reopens it before printing if it was folded away. */}
       {full && (
         <div id="fx-full" className="flex scroll-mt-24 flex-col gap-4">
           <ForensicsSummary report={report} />

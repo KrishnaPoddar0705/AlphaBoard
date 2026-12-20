@@ -26,11 +26,18 @@ const VERBS = [
   'start', 'make', 'new', 'capture', 'jot', 'go back', 'back', 'forward', 'help', 'what can i say', 'what can you do',
   'write', 'type', 'insert', 'put down', 'dictate', 'begin', 'stop dictating', 'end dictation', 'undo', 'scratch that',
   'delete that', 'run', 'generate', 'buy', 'sell', 'save', 'ask', 'take notes',
+  'pull', 'publish', 'fill', 'put', 'click', 'select', 'choose', 'upload',
 ]
 const COMMAND_START = new RegExp(`^${POLITE}(?:${VERBS.join('|')})\\b`)
 
 export function isWoken(transcript: string): boolean {
   return WAKE.test(normalizeText(transcript))
+}
+
+/** Starts with "Alpha" or a command verb: plainly said to the app, no need to check. */
+export function isCommandLed(transcript: string): boolean {
+  const said = normalizeText(transcript)
+  return WAKE.test(said) || COMMAND_START.test(said)
 }
 
 export function gate(transcript: string, intent: Intent, opts: { requireWake: boolean; pending: boolean }): GateDecision {

@@ -130,6 +130,15 @@ key from `learn/catalog.py`), and `learn/factors.py` computes every number (corr
 AR(1) baseline, margin bps) from Yahoo chart-API weekly closes. Maps are cached in memory and in
 `learn_maps` (needs `database/migrations/migration_add_learn_maps.sql`) for 7 days.
 
+Voice assistant (floating mic, `frontend/src/components/voice`): instant commands (navigation,
+dictation) run in the browser; anything else goes to the voice agent (`lib/voice/agent/`), which
+works the real UI with a ghost cursor -- snapshot of the screen's elements -> `POST
+/api/voice/agent/step` (`backend/app/voice_agent.py`, `VOICE_AGENT_MODEL`) -> real pointer and
+keyboard events -> next snapshot, until done. It never writes data itself; every save is a click
+on the app's own button. Overheard phrases are first checked by `/api/voice/agent/triage`.
+Replies are spoken by `/api/voice/speak` (`voice_tts.py`, Gemini TTS via OpenRouter,
+`VOICE_TTS_VOICE`), falling back to the browser's voice.
+
 Optional: `DRISHTI_API_KEY` (Fly secret). Feeds the Thinking Board's concall, announcements,
 news and results connectors (`backend/app/research_sources.py`). Without it those fall back to
 Screener.in / Yahoo. `/api/board/sources/*` is the one FastAPI route that verifies the caller's

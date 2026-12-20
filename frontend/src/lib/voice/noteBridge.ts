@@ -156,6 +156,60 @@ export function writeToNote(text: string, style: NoteStyle = 'paragraph', sectio
   return ok ? { ok: true, where } : { ok: false, reason: "Couldn't write into the note." }
 }
 
+/** The position at the end of the text of the last textblock that ends at or before `pos`. */
+function endOfTextBefore(editor: Editor, pos: number): number | null {
+  let best: number | null = null
+  editor.state.doc.nodesBetween(0, pos, (node, at) => {
+    if (node.isTextblock && at + node.nodeSize <= pos) best = at + node.nodeSize - 1
+    return true
+  })
+  return best
+}
+
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+/**
+ * The voice agent's way into a note: the same placement as writeToNote (under a section,
+ * after the cursor, joining a list), but typed word by word so it can be watched.
+ * `onCaret` gets the caret's screen position as each line starts, for the ghost cursor.
+ */
+export async function typeIntoNote(
+  text: string, style: NoteStyle = 'paragraph', section?: string,
+  opts: { signal?: AbortSignal; onCaret?: (x: number, y: number) => void } = {},
+): Promise<WriteResult> {
+  const note = activeNote()
+  if (!note) return { ok: false, reason: 'Open a Thinking Board note first.' }
+  const { editor } = note
+  const lines = (style === 'heading' ? [text.replace(/\n+/g, ' ')] : text.split(/\n+/)).map((l) => cleanDictation(l)).filter(Boolean)
+  if (!lines.length) return { ok: false, reason: 'Nothing to write.' }
+  // Long text is typed a few words per tick, so even a page takes a few seconds.
+  const totalWords = lines.reduce((n, l) => n + l.split(/\s+/).length, 0)
+  const perTick = Math.max(1, Math.ceil(totalWords / 160))
+  let where = ''
+  for (let i = 0; i < lines.length; i++) {
+    if (opts.signal?.aborted) return { ok: false, reason: 'Stopped.' }
+    const words = lines[i].split(/(?=\s)/)
+    const first = writeToNote(words[0], style, i === 0 ? section : undefined)
+    if (!first.ok) return first
+    if (i === 0) where = first.where
+    if (style === 'heading' && words.length === 1) continue
+    const end = endOfTextBefore(editor, editor.state.selection.from)
+    if (end === null) continue
+    editor.commands.setTextSelection(end)
+    try {
+      const c = editor.view.coordsAtPos(end)
+      opts.onCaret?.(c.left, c.top)
+    } catch { /* not laid out yet */ }
+    for (let w = 1; w < words.length; w += perTick) {
+      if (opts.signal?.aborted) return { ok: false, reason: 'Stopped.' }
+      editor.chain().insertContent({ type: 'text', text: words.slice(w, w + perTick).join('') }).scrollIntoView().run()
+      await pause(26)
+    }
+  }
+  placed.add(editor)
+  return { ok: true, where }
+}
+
 /**
  * Dictation: each phrase continues the last paragraph or bullet; "new paragraph" and
  * "new bullet" start a fresh block first.

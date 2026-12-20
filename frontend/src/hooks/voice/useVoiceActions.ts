@@ -14,6 +14,9 @@ import type { Intent } from '@/lib/voice/parse'
 import type { VoiceStock } from '@/lib/voice/stockMatch'
 import { activeNote, undoInNote, writeToNote } from '@/lib/voice/noteBridge'
 import { type Pending } from '@/lib/voice/writes'
+import { ghost } from '@/lib/voice/agent/ghost'
+import { ghostClick } from '@/lib/voice/agent/perform'
+import { isVisible } from '@/lib/voice/agent/snapshot'
 import { useVoiceWrites, type Outcome } from './useVoiceWrites'
 
 /**
@@ -30,6 +33,12 @@ export const HELP_TEXT =
   '"buy ITC at 450, FMCG margins", "add HDFC Bank to my watchlist", or in a note "add a bullet: margins expanding" and "start dictating".'
 
 const shortTicker = (t: string) => t.replace(/\.(NS|BO)$/i, '')
+
+/** The sidebar (or any visible) link to `path`, for the ghost cursor to click. */
+function visibleLink(path: string): HTMLElement | null {
+  return Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href]'))
+    .find((a) => a.getAttribute('href') === path && isVisible(a)) ?? null
+}
 
 export function useVoiceActions() {
   const navigate = useNavigate()
@@ -88,9 +97,15 @@ export function useVoiceActions() {
 
   const runIntent = useCallback(async (intent: Intent): Promise<Outcome> => {
     switch (intent.kind) {
-      case 'navigate':
-        navigate(intent.destination.path)
+      case 'navigate': {
+        // Like a person would: the cursor goes to the link on screen and clicks it.
+        const link = visibleLink(intent.destination.path)
+        if (link) {
+          await ghostClick(link, `Opening ${intent.destination.label}`)
+          ghost.rest()
+        } else navigate(intent.destination.path)
         return { message: `Opening ${intent.destination.label}` }
+      }
       case 'open_stock':
         return openStock(intent.stock, intent.surface)
       case 'open_ticker':

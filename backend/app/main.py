@@ -1,5 +1,5 @@
 from fastapi import FastAPI, HTTPException, BackgroundTasks, Depends, Request, Query
-from fastapi.responses import StreamingResponse, JSONResponse
+from fastapi.responses import StreamingResponse, JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 import base64
 import json
@@ -3345,6 +3345,20 @@ def cc_run_forensics(body: _ForensicsRequest, request: Request, user_id: str = D
 
 
 # ---------------------------------------------------------------------------
+# A listed company's sector and industry (app/stock_profile.py): lets Forensics add any
+# searched stock to coverage with its sector filled in. Scrapes, so it is rate limited.
+# ---------------------------------------------------------------------------
+from . import stock_profile as _stock_profile
+
+
+@app.get("/api/command-center/stock-profile")
+def cc_stock_profile(symbol: str = Query(..., min_length=1, max_length=40), name: str = Query("", max_length=160),
+                     user_id: str = Depends(require_supabase_user)):
+    enforce_rate_limit(f"profile:{user_id}", limit=30, window=60)
+    return _stock_profile.profile(symbol, name)
+
+
+# ---------------------------------------------------------------------------
 # Voice assistant fallback (app/voice.py): maps a spoken command the browser's fast path
 # could not place to one structured action. Returns the action only -- the browser runs
 # it as the signed-in user, and confirms any write on screen first. Authenticated and
@@ -3363,6 +3377,50 @@ def voice_interpret(body: _voice.VoiceRequest, user_id: str = Depends(require_su
         return _voice.interpret(body)
     except _voice.VoiceUnavailable as e:
         raise HTTPException(status_code=503, detail=str(e))
+
+
+# The voice agent (app/voice_agent.py): plans the next few UI actions on a snapshot of the
+# page; the browser performs them with a ghost cursor as the signed-in user. A multi-step
+# command is one call per screen, hence its own, larger limit.
+from . import voice_agent as _voice_agent
+from . import voice_tts as _voice_tts
+from pydantic import Field as _voice_tts_field
+
+
+@app.post("/api/voice/agent/step")
+def voice_agent_step(body: _voice_agent.AgentRequest, user_id: str = Depends(require_supabase_user)):
+    enforce_rate_limit(f"voice-agent:{user_id}", limit=120, window=60,
+                       detail="Too many voice steps in a minute. Give it a moment.")
+    try:
+        return _voice_agent.step(body)
+    except _voice_agent.AgentUnavailable as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.post("/api/voice/agent/triage")
+def voice_agent_triage(body: _voice_agent.TriageRequest, user_id: str = Depends(require_supabase_user)):
+    enforce_rate_limit(f"voice-triage:{user_id}", limit=60, window=60,
+                       detail="Too many voice commands in a minute. Give it a moment.")
+    try:
+        return _voice_agent.triage(body)
+    except _voice_agent.AgentUnavailable as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+class _SpeakRequest(_BaseModel):
+    text: str = _voice_tts_field(..., min_length=1, max_length=400)
+
+
+@app.post("/api/voice/speak")
+def voice_speak(body: _SpeakRequest, user_id: str = Depends(require_supabase_user)):
+    enforce_rate_limit(f"voice-tts:{user_id}", limit=60, window=60,
+                       detail="Too many spoken replies in a minute.")
+    try:
+        wav = _voice_tts.speak(body.text)
+    except _voice_tts.TtsUnavailable as e:
+        print(f"[voice-tts] {e}")
+        raise HTTPException(status_code=503, detail="Speech is unavailable right now.")
+    return Response(content=wav, media_type="audio/wav", headers={"Cache-Control": "private, max-age=86400"})
 
 
 # ---------------------------------------------------------------------------

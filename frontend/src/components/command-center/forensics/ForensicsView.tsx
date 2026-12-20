@@ -13,12 +13,14 @@ import ProgressExit from './ProgressExit'
 import ReportSkeleton from './ReportSkeleton'
 import { useRunPresentation } from './useRunPresentation'
 import ArchivedRun from './ArchivedRun'
+import ForensicsSearch from './ForensicsSearch'
 import FadeContent from '@/components/reactbits/FadeContent'
 
 /**
- * Command Center > Forensics. Every tracked stock is listed with its report -- empty
- * until someone presses Run Forensics, which starts the backend engine (90 checks over
- * Screener, Yahoo, Drishti and news). The open stock lives in the URL (?stock=).
+ * Command Center > Forensics. It starts from a search of any listed company (centre):
+ * an untracked one is added to coverage with its sector looked up, and the run starts.
+ * Every tracked stock is also listed with its report -- empty until someone runs it
+ * (90 checks over Screener, Yahoo, Drishti and news). The open stock lives in the URL (?stock=).
  *
  * Phone: the list, then the report full width with a back link. Desktop: list rail + report.
  */
@@ -44,17 +46,22 @@ export default function ForensicsView() {
   if (rows.data?.missingTable) {
     return <Notice>Forensics needs its database table. Apply <code>database/migration_command_center_forensics.sql</code> in Supabase, then reload.</Notice>
   }
-  if (stocks.length === 0) return <Notice>No tracked stocks yet. Add stocks under Coverage and they appear here with an empty report.</Notice>
+  if (stocks.length === 0) return <ForensicsSearch stocks={stocks} byCoverage={byCoverage} onOpen={select} />
 
   return (
     <div className="grid gap-4 md:grid-cols-[290px_minmax(0,1fr)]">
       <aside className={`${selected ? 'hidden md:block' : ''} min-w-0`}>
+        {/* Phones have no centre column until a stock is open: the search sits above the list. */}
+        <div className="md:hidden"><ForensicsSearch compact stocks={stocks} byCoverage={byCoverage} onOpen={select} /></div>
         <ForensicsRail stocks={stocks} byCoverage={byCoverage} selectedTicker={selectedTicker} onSelect={select} />
       </aside>
 
       <main className={`${selected ? '' : 'hidden md:block'} min-w-0`}>
         {selected ? (
           <>
+            <div className="hidden md:block">
+              <ForensicsSearch compact stocks={stocks} byCoverage={byCoverage} onOpen={select} />
+            </div>
             <button type="button" onClick={() => select(null)} className="mb-2 inline-flex items-center gap-1 font-mono text-[11px] text-[#6F6A60] md:hidden">
               <ArrowLeft className="h-3 w-3" /> All stocks
             </button>
@@ -63,7 +70,7 @@ export default function ForensicsView() {
               : <StockPanel key={selected.id} stock={selected} row={byCoverage.get(selected.id)} />}
           </>
         ) : (
-          <Notice>Pick a stock to open its forensic report, or run one.</Notice>
+          <ForensicsSearch stocks={stocks} byCoverage={byCoverage} onOpen={select} />
         )}
       </main>
     </div>

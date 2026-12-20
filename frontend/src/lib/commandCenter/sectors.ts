@@ -22,3 +22,25 @@ export function canonicalSector(input: string, existing: string[]): string {
   const name = input.trim().replace(/\s+/g, ' ')
   return existing.find((s) => s.toLowerCase() === name.toLowerCase()) ?? name
 }
+
+/**
+ * The desk sector for a looked-up company: one the desk already uses when the lookup's
+ * sector or industry names it ("Non - Ferrous Metals" -> "Metals", "Banks" -> "Banks"),
+ * otherwise the lookup's own sector, tidied. '' when the lookup found nothing.
+ */
+export function deskSectorFor(found: Array<string | null | undefined>, existing: string[]): string {
+  const names = found.map((f) => f?.trim().replace(/\s+/g, ' ') ?? '').filter(Boolean)
+  if (!names.length) return ''
+  for (const name of names) {
+    const exact = existing.find((s) => s.toLowerCase() === name.toLowerCase())
+    if (exact) return exact
+  }
+  const words = (s: string) => s.toLowerCase().split(/[^a-z0-9&]+/).filter((w) => w.length >= 3)
+  for (const name of names) {
+    const have = new Set(words(name))
+    // A desk sector all of whose words appear in the found name ("Auto" in "Auto Components").
+    const hit = existing.find((s) => words(s).length > 0 && words(s).every((w) => have.has(w) || have.has(w.replace(/s$/, ''))))
+    if (hit) return hit
+  }
+  return names[0]
+}

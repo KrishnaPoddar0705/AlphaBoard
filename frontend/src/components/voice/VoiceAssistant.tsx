@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useUser } from '@clerk/clerk-react'
-import { Mic } from 'lucide-react'
+import { ThinkingOrb } from 'thinking-orbs'
 import { useVoiceAssistant } from '@/hooks/voice/useVoiceAssistant'
 import { speechSupported } from '@/hooks/voice/useSpeechRecognition'
 import VoicePanel from './VoicePanel'
+import VoiceCursor from './VoiceCursor'
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 const SHORTCUT = isMac ? 'Option+V' : 'Alt+V'
@@ -56,6 +57,7 @@ function VoiceAssistant() {
 
   return (
     <>
+      <VoiceCursor />
       {open && (
         <VoicePanel
           status={v.status}
@@ -67,6 +69,9 @@ function VoiceAssistant() {
           active={v.active}
           dictating={v.dictating}
           shortcut={SHORTCUT}
+          steps={v.steps}
+          agentRunning={v.agentRunning}
+          onStop={v.stopAgent}
           onSubmitText={v.submitText}
           onConfirm={() => void v.confirm()}
           onCancel={v.cancel}
@@ -76,19 +81,23 @@ function VoiceAssistant() {
       {/* Above the Command Center's mobile "+" button (bottom-5, sm:hidden). */}
       <button
         type="button"
+        data-voice-ui
         onClick={onClick}
         aria-label={supported ? (v.active ? 'Stop listening' : `Start listening (${SHORTCUT})`) : 'Voice command (type a command)'}
         aria-pressed={v.active}
         title={supported ? (v.active ? 'Listening: tap to stop' : `Voice commands: tap or ${SHORTCUT}`) : 'Voice input is not supported in this browser'}
         className={[
           'fixed bottom-[5.5rem] right-5 z-50 flex h-12 w-12 touch-none select-none items-center justify-center rounded-full border shadow-lg transition-transform active:scale-95 sm:bottom-6 sm:right-6',
+          // Listening: a dark disc with a red ring. Off: paper.
           v.active
-            ? 'border-[#B23B2A] bg-[#B23B2A] text-[#F7F2E6]'
-            : 'border-[#1C1B17] bg-[#FBF7ED] text-[#1C1B17] hover:bg-[#EFE9DA]',
+            ? 'border-[#1C1B17] bg-[#1C1B17] ring-2 ring-[#B23B2A] ring-offset-2 ring-offset-[#F1EEE0]'
+            : 'border-[#1C1B17] bg-[#FBF7ED] hover:bg-[#EFE9DA]',
           supported ? '' : 'opacity-70',
         ].join(' ')}
       >
-        <Mic className={`h-5 w-5 ${v.active ? 'animate-pulse' : ''}`} />
+        {/* The composing orb is the mic: slow at rest, steady while listening, quick while it works. */}
+        <ThinkingOrb state="composing" size={32} dotSize={1.3} theme={v.active ? 'dark' : 'light'} aria-hidden
+          speed={!v.active ? 0.45 : v.agentRunning || v.status === 'thinking' ? 1.6 : 1} />
       </button>
     </>
   )
