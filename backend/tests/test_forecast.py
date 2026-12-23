@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import threading
 from datetime import date
 
 import pytest
@@ -153,6 +154,93 @@ def test_a_ruling_must_name_a_figure_that_is_in_the_quote(monkeypatch):
     for bad in ("INR78 crores", None, "turnover"):
         say(bad)
         assert check.rule([(p, e)], "Co", "CO") == []
+
+
+def _ballots(monkeypatch, *answers):
+    """Each request gets the next answer, whichever thread asks."""
+    it, lock = iter(answers), threading.Lock()
+    def ask(*a, **k):
+        with lock:
+            return next(it)
+    monkeypatch.setattr(reader, "ask", ask)
+
+
+def test_a_ruling_needs_two_of_three_votes(monkeypatch):
+    p = PR.build([claim(NOW - 4, NOW - 1)])[0]
+    e = {k: v for k, v in proof(p, NOW - 1, "done").items() if k != "ruling"}
+    say = lambda r: json.dumps({"rulings": [{"n": 0, "ruling": r}]})
+    _ballots(monkeypatch, say("done"), say("irrelevant"), say("done"))
+    assert [x["ruling"] for x in check.rule([(p, e)], "Co", "CO")] == ["done"]
+    _ballots(monkeypatch, say("done"), say("failed"), say("irrelevant"))
+    assert check.rule([(p, e)], "Co", "CO") == []
+    _ballots(monkeypatch, "sorry", '{"rulings":[]}', say("done"), say("done"), say("done"))
+    assert len(check.rule([(p, e)], "Co", "CO")) == 1
+    _ballots(monkeypatch, *["sorry"] * 5, say("done"))
+    with pytest.raises(ValueError):
+        check.rule([(p, e)], "Co", "CO")
+
+
+def test_a_reply_that_is_not_json_is_asked_for_again(monkeypatch):
+    _ballots(monkeypatch, "", "Nothing was found.", '{"evidence":[]}')
+    assert reader.rows("s", "u", "f", "CO", "evidence") == []
+    _ballots(monkeypatch, "", "", "")
+    with pytest.raises(ValueError):
+        reader.rows("s", "u", "f", "CO", "evidence")
+
+
+def test_a_claim_is_kept_only_by_a_majority(monkeypatch):
+    say = lambda *keep: json.dumps({"claims": [{"id": f"c{n}", "keep": k, "metric": "milestone", "scope": "company", "thing": f"t{n} - launch",
+                                                "deadline": P.label(NOW)} for n, k in enumerate(keep)]})
+    _ballots(monkeypatch, say(True, True), say(True, False), say(False, False))
+    out, dropped = check.review([claim(NOW - 4, NOW, thing="a"), claim(NOW - 4, NOW, thing="b")], "Co", "CO")
+    assert dropped == 1 and {c["thing"]: c["testable"] for c in out} == {"t0 - launch": True, "b": False}
+
+
+@pytest.mark.parametrize("covers,want", [
+    ("FY26", "level"), ("Q4 FY26", "part_level"), ("H1 FY26", "part_level"), ("FY27", None), ("Q1 FY27", None), (None, "level"), ("last year", "level"),
+])
+def test_a_figure_only_settles_the_period_it_covers(covers, want):
+    p = PR.build([claim(Q(2025, 4), Q(2026, 4), metric="capex", low=100, unit="₹ Cr", bound="around", thing="capex")])[0]
+    e = {**{k: v for k, v in proof(p, Q(2027, 1), "level", 96).items() if k != "ruling"}, "quote": "we did a capex of INR96 crores there"}
+    got = check._answer(p, e, {"ruling": "level", "figure": "INR96 crores", "covers": covers})
+    assert (got and got["ruling"]) == want
+
+
+def test_the_scan_reports_what_it_did_in_order():
+    p = engine.Progress()
+    p.note("read", "one")
+    p.note("claims", "two", "a quote")
+    assert [(r["n"], r["text"], r["quote"]) for r in p.log] == [(0, "one", None), (1, "two", "a quote")]
+
+
+@pytest.mark.parametrize("text,want", [
+    ("We just commissioned September '24", Q(2025, 2)), ("already in operation on the 30th of May this year", Q(2026, 1)),
+    ("it may take time", None), ("already launched in the market", None), ("started on sixth of September, full production in November", None), ("done in December", Q(2025, 3)),
+])
+def test_the_date_a_quote_gives_for_something_done(text, want):
+    assert P.happened(text, Q(2026, 1)) == want
+
+
+def test_market_is_not_march():
+    assert P.deadline("launch in the market", Q(2026, 1)) is None and P.deadline("by March", Q(2026, 1))[0] == Q(2026, 4)
+
+
+def test_done_with_a_later_date_in_the_quote_is_late():
+    c = [claim(NOW - 6, NOW - 2)]
+    say = lambda words: status(c, lambda ps: [{**proof(ps[0], NOW - 1, "done"), "quote": words}])[0]
+    assert say("the plant has been commissioned")["status"] == "delivered"
+    assert say("commissioned in March 2026")["status"] == "delivered"
+    late = say("commissioned on the 30th of May 2026")
+    assert late["status"] == "partly" and "after the" in late["why"]
+
+
+@pytest.mark.parametrize("quote,hit", [
+    ("we will be growing 5% to 6% higher than the industry", True), ("If Industry will grow by 5%, 6% next year, we will be growing 12%", True),
+    ("We will outpace the industry by 6%", True), ("we will grow 12% this year, and the industry is recovering", False),
+    ("we expect 15% growth, more so in the domestic market", False),
+])
+def test_targets_set_against_the_industry_are_not_tested(quote, hit):
+    assert bool(reader._VS_INDUSTRY.search(quote)) == hit
 
 
 # -- every verdict -------------------------------------------------------------------

@@ -182,7 +182,9 @@ def _reported(p: Dict[str, Any], evidence: List[Dict[str, Any]], as_of: int, las
             if cr < 0.999 and not past(e):
                 latest, good = e, True
                 continue
-            late = p["metric"] in _STANDING and e["q"] > due + 1
+            # A date in the quote itself settles it; otherwise a call later than the next one is late.
+            on = P.happened(e["quote"], e["q"]) if r == "done" and p["metric"] in _STANDING else None
+            late = p["metric"] in _STANDING and (due < on <= e["q"] + 1 if on is not None else e["q"] > due + 1)
             why = (f"Management reported {said(e)} against {p['target']}." if r == "level" else
                    f"Reported done, per the {where(e)}{', after the ' + p['due_label'] + ' deadline' if late else ''}.")
             return _row("graded", e["q"], min(cr, LATE_CREDIT) if late else cr, why, actual=val if r == "level" else None,

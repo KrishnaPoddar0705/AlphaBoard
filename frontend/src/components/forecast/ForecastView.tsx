@@ -45,7 +45,7 @@ export default function ForecastView() {
     if (job?.status !== 'running') return
     const t = window.setInterval(async () => {
       try { setJob(await pollForecast(job.symbol)); setError(null) } catch (e) { setError((e as Error).message) }
-    }, 2500)
+    }, 1500)
     return () => window.clearInterval(t)
   }, [job?.status, job?.symbol])
 
@@ -73,7 +73,7 @@ export default function ForecastView() {
         </ErrorNote>
       )}
       {shown?.error && <ErrorNote>{shown.error} <button type="button" className="underline" onClick={() => run(shown.symbol, true)}>Try again</button></ErrorNote>}
-      {running && <ForecastProgress steps={shown.progress ?? []} symbol={shown.symbol} />}
+      {running && <ForecastProgress key={shown.symbol} job={shown} />}
       {report && <ForecastReport r={report} record={shown?.record} onRefresh={() => run(report.symbol, true)} busy={busy || running} />}
     </div>
   )

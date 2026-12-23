@@ -12,7 +12,7 @@ from typing import Optional, Tuple
 
 _ENDS = ["Mar", "Jun", "Sep", "Dec"]
 _MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
-_MON = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+_MON = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:uary|ruary|ch|il|e|y|ust|t|tember|ober|ember)?(?![a-z])"   # not "market"
 _WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "couple of": 2, "few": 3}
 
 
@@ -77,6 +77,19 @@ def _count(s: str) -> int:
 
 _FY = r"(?:fy|fiscal(?: year)?|financial year)\s*'?\s*(?:20\d{2}\s*[-/]\s*)?(20\d{2}|\d{2})(?!\d)"
 _NUM = r"(\d{1,2}|one|two|three|four|five|six|couple of|few)"
+
+
+def happened(text: str, call_q: int) -> Optional[int]:
+    """The quarter in which a quote says something took place ("commissioned September '24",
+    "in operation on the 30th of May"). None unless it names exactly one month as a date."""
+    t = re.sub(r"\s+", " ", (text or "").lower().replace("’", "'").replace("‘", "'"))
+    out = set()
+    for m in re.finditer(r"(\b(?:on|of|in|since|from) (?:the )?(?:\d{1,2}(?:st|nd|rd|th)? (?:of )?)?)?\b" + _MON + r"\b(?:[ ,'\-]*(20\d{2}|\d{2})(?![\d%]))?", t):
+        if not m.group(1) and not m.group(3):
+            continue                                      # "may", or a month in passing
+        q = of_month(_year(m.group(3)) if m.group(3) else (call_q + 1) // 4, _MONTHS.index(m.group(2)) + 1)
+        out.add(q if m.group(3) or q <= call_q + 1 else q - 4)
+    return out.pop() if len(out) == 1 else None
 
 
 def deadline(text: str, call_q: int) -> Optional[Tuple[int, str]]:

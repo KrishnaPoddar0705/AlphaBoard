@@ -134,13 +134,16 @@ Command Center > Forecast (`?view=forecast&s=SYMBOL`, public teaser at `/forecas
 management's promises from the last 12 calls against what happened, scores them, and seals a
 next-quarter forecast that is scored automatically when results are filed. `backend/app/forecast`:
 `sources` (Screener PDFs, Drishti for gaps) -> `reader` (AI quotes claims; a quote not found in the
-source is dropped) -> `check` (a second model can only remove, relabel or group) -> `promises`,
+source is dropped) -> `check` (asked three times, majority wins; can only remove, relabel or group, and code
+rejects a figure not in the quote or from another period) -> `promises`,
 `score`, `model` (pure code; never let the LLM compute a number). Verdicts and the backtest share one
 function of `as_of`, and `Facts.known` / `promises.as_known` remove everything later: keep it that way.
 Needs `database/migrations/migration_add_forecasts.sql` and `FORECAST_SERVICE_KEY` (falls back to
 `BRIEF_SERVICE_KEY`, then `SUMMARY_CACHE_KEY`); without them reports live in memory and nothing is
 sealed. Sealed rows are append-only by trigger, service role included. Models: `FORECAST_MODEL`,
-`FORECAST_CHECK_MODEL`. The public routes answer 404 until `FORECAST_PUBLIC=true`. `forecast/watch.py`
+`FORECAST_CHECK_MODEL`, both GPT-6 Luna by default (about $0.17 a first scan; Sonnet costs 20 times more per token).
+Bump `reader.VERSION` when the reading prompts change, or cached readings are reused. While a scan runs the job
+carries `activity`, the real log the loading screen shows; its bar is paced (`barAt`), so it never shows a percentage. The public routes answer 404 until `FORECAST_PUBLIC=true`. `forecast/watch.py`
 adds two jobs to the in-process scheduler (07:00 IST, and every 30 min 12:00-23:30 IST).
 
 Voice assistant (floating mic, `frontend/src/components/voice`): instant commands (navigation,

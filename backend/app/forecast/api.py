@@ -7,6 +7,7 @@ page polls GET /api/forecast/report/{symbol}. One job runs at a time: the machin
 """
 import os
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
@@ -43,10 +44,11 @@ def work(listing: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     symbol = listing["symbol"]
     with _lock:
         job = _jobs.setdefault(symbol, {"status": "running", "progress": None, "error": None, "report": None})
+        job.update(activity=[], elapsed_from=time.time())
     _one.acquire()
     before = reader.usage()["cost"]
     try:
-        r = _clean(engine.run(listing, on_progress=lambda p: job.update(progress=p)))
+        r = _clean(engine.run(listing, on_progress=lambda steps, log: job.update(progress=steps, activity=log)))
         store.save_report(r)
         job.update(status="ready", report=r, error=None)
         print(f"[forecast] {symbol} ready in {r['duration_s']}s, {r['counts']['promises']} promises, AI ${reader.usage()['cost'] - before:.3f}")
@@ -97,7 +99,11 @@ def _report(symbol: str) -> Optional[Dict[str, Any]]:
 
 def _view(symbol: str) -> Dict[str, Any]:
     job = _jobs[symbol]
-    return {"symbol": symbol, **{k: job.get(k) for k in ("status", "progress", "error", "report")}}
+    out = {"symbol": symbol, **{k: job.get(k) for k in ("status", "progress", "error", "report")}}
+    if job["status"] == "running":
+        at = job.get("elapsed_from")
+        out |= {"activity": job.get("activity") or [], "elapsed": round(time.time() - at, 1) if at else 0}
+    return out
 
 
 def get(symbol: str) -> Dict[str, Any]:

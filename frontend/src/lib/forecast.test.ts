@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/api', () => ({ api: {} }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
-import { backtestVerdict, inFilter, quarterEnd, quarterLabel, STATUS, type Backtest, type Filter, type Status } from './forecast'
+import { barAt, backtestVerdict, inFilter, quarterEnd, quarterLabel, STATUS, type Backtest, type Filter, type ScanStep, type Status } from './forecast'
 
 const bt = (ours: number, no_score: number, carry: number) =>
   ({ mae: { ours: { growth: ours, margin: 1 }, no_score: { growth: no_score, margin: 1 }, carry: { growth: carry, margin: 1 }, guidance: { growth: 9, margin: 1 } } }) as unknown as Backtest
@@ -29,5 +29,20 @@ describe('backtestVerdict', () => {
   })
   it('admits losing to the simple method', () => {
     expect(backtestVerdict(bt(8, 8, 5), 'growth')).toContain('worse than carrying')
+  })
+})
+
+describe('loading bar', () => {
+  const step = (status: ScanStep['status'], detail?: string) => ({ key: 'k', label: 'l', status, detail }) as ScanStep
+  it('is near 80% within ten seconds, whatever the scan has done', () => {
+    expect(barAt(0, [])).toBe(0)
+    expect(barAt(10, [step('pending')])).toBeGreaterThan(0.75)
+  })
+  it('passes 80% only on finished work, and never looks complete while running', () => {
+    expect(barAt(600, [step('pending'), step('pending')])).toBeLessThanOrEqual(0.8)
+    const some = barAt(600, [step('running', '6 of 12'), step('pending')]), all = barAt(600, [step('done'), step('skipped')])
+    expect(some).toBeGreaterThan(0.8)
+    expect(all).toBeGreaterThan(some)
+    expect(all).toBeLessThan(1)
   })
 })

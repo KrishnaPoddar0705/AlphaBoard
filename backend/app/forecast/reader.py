@@ -13,6 +13,7 @@ import os
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Tuple
 
 from openai import APIStatusError
@@ -21,7 +22,7 @@ from ..llm import make_openai_client, trace
 from . import periods as P, values as V
 from .sources import Doc, managers_in
 
-VERSION = 1
+VERSION = 2
 
 # metric -> (label, how it is checked). "filed" metrics are compared with the results tables.
 METRICS = {
@@ -99,7 +100,7 @@ Respond with only JSON: {"evidence": [{"id","quote","status","value_text","deadl
 
 _usage = {"calls": 0, "input": 0, "output": 0, "cost": 0.0}
 _usage_lock = threading.Lock()
-_slots = threading.Semaphore(3)          # each request reserves credit while it runs
+_slots = threading.Semaphore(8)          # each request reserves credit while it runs
 
 
 def usage() -> Dict[str, Any]:
@@ -108,14 +109,14 @@ def usage() -> Dict[str, Any]:
 
 
 def model_name() -> str:
-    # Haiku with two focused passes costs under a cent a document. Sonnet finds a little more
-    # at about $0.10 a document; set FORECAST_MODEL to use it.
-    return os.getenv("FORECAST_MODEL") or "anthropic/claude-haiku-5.5"
+    # On hand-labelled calls GPT-6 Luna found as many real promises as Sonnet 5.6 (45 of 53, 90%
+    # precise) at a twentieth of the token price, and beat Haiku 5.5 on cost and speed.
+    return os.getenv("FORECAST_MODEL") or "openai/gpt-6-luna"
 
 
 def check_model() -> str:
-    """The second opinion (check.py): few tokens, all judgement."""
-    return os.getenv("FORECAST_CHECK_MODEL") or "anthropic/claude-sonnet-5.6"
+    """The second opinion (check.py), asked three times and put to a vote."""
+    return os.getenv("FORECAST_CHECK_MODEL") or "openai/gpt-6-luna"
 
 
 def objects(text: str, key: str) -> List[Dict[str, Any]]:
@@ -138,7 +139,18 @@ def objects(text: str, key: str) -> List[Dict[str, Any]]:
         return out
 
 
-def ask(system: str, user: str, feature: str, ticker: str, model: Optional[str] = None) -> str:
+def rows(system: str, user: str, feature: str, ticker: str, key: str, tries: int = 3, **kw: Any) -> List[Dict[str, Any]]:
+    """Ask, and read `key`'s list from the answer. A reply that is not JSON is asked for again."""
+    for n in range(tries):
+        text = ask(system, user, feature, ticker, **kw)
+        try:
+            return objects(text, key)
+        except ValueError:
+            print(f"[forecast] {feature} {ticker}: no JSON, try {n + 1} of {tries}: {text[:160]!r}")
+    raise ValueError("The model returned no JSON.")
+
+
+def ask(system: str, user: str, feature: str, ticker: str, model: Optional[str] = None, effort: str = "low") -> str:
     key = os.getenv("OPENROUTER_API_KEY")
     if not key:
         raise RuntimeError("Forecast needs OPENROUTER_API_KEY to read the calls.")
@@ -147,7 +159,7 @@ def ask(system: str, user: str, feature: str, ticker: str, model: Optional[str] 
     for wait in (20, 45, None):
         try:
             with _slots:
-                resp = _complete(client, model or model_name(), system, user, feature, ticker)
+                resp = _complete(client, model or model_name(), system, user, feature, ticker, effort)
             break
         except APIStatusError as e:
             if e.status_code != 402:
@@ -168,12 +180,12 @@ def ask(system: str, user: str, feature: str, ticker: str, model: Optional[str] 
     return choice.message.content or ""
 
 
-def _complete(client, model: str, system: str, user: str, feature: str, ticker: str):
+def _complete(client, model: str, system: str, user: str, feature: str, ticker: str, effort: str):
     return client.chat.completions.create(
-        model=model, temperature=0, max_tokens=9000 if "haiku" in model else 20000,
+        model=model, temperature=0, max_tokens=20000,
         messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-        # Haiku answers without reasoning; the larger models refuse to run without some.
-        extra_body={"reasoning": {"enabled": False} if "haiku" in model else {"effort": "low"}, "usage": {"include": True}},
+        # A little reasoning: without it small models let through twice the junk.
+        extra_body={"reasoning": {"effort": effort}, "usage": {"include": True}},
         **trace(feature, ticker=ticker),
     )
 
@@ -311,6 +323,11 @@ def _paged(doc: Doc) -> str:
 _OPEN_ENDED = re.compile(r"\b(long|medium|mid|longer)[- ]*(to[- ]*(long|mid)[- ]*)?(term|run)\b|\bover (a period of )?time\b|\beventually\b", re.I)
 
 
+# "5% to 6% higher than the industry", "if the industry grows 5%, we will do 12%": no filed number tests these.
+_VS_INDUSTRY = re.compile(r"\d\s*%?\s*(?:points? )?(?:higher|more|faster|better|above|over|ahead|plus)\s+(?:than |of )?(?:the )?(?:industry|market)\b|"
+                          r"\bif (?:the )?(?:industry|market)\b|\b(?:outpace|beat|outperform)\w*\s+(?:the )?(?:industry|market)(?: growth)? by\b", re.I)
+
+
 def label_q(s: Optional[str]) -> Optional[int]:
     return (P.deadline(s, 0) or (None,))[0] if re.match(r"^((Q[1-4]|H[12]) )?FY\d\d$", s or "") else None
 
@@ -349,13 +366,16 @@ def clean_claim(raw: Dict[str, Any], doc: Doc, ix: Index) -> Tuple[Optional[Dict
         value = (value[0], value[1], "%") if value[2] in ("%", None) else None
         if value and due is None and not _OPEN_ENDED.search(hit["context"]):
             due, how = P.make(P.fy(doc.q + 1), 4), "assumed: the year in progress"
+    versus = metric.endswith("growth") and value is not None and bool(_VS_INDUSTRY.search(quote))
+    if versus:
+        value = None
     if yearly and value and not _OPEN_ENDED.search(hit["context"]) and (due is None or due > P.make(P.fy(doc.q + 1), 4)):
         due, how = P.make(P.fy(doc.q + 1), 4), "yearly target, tested on the year in progress"
     if (metric.endswith("_level") or metric == "capex") and value and value[2] != "₹ Cr":
         value = None
     why = None
     if metric != "milestone" and value is None:
-        why = "no measurable target"
+        why = "measured against the industry, which is not filed" if versus else "no measurable target"
     elif due is None:
         why = "no deadline"
     elif due - doc.q > 24:
@@ -407,16 +427,11 @@ def extract(doc: Doc, company: str, ticker: str) -> Dict[str, Any]:
             + (f"Analysts on the call (not management): {', '.join(sorted(doc.analysts))}\n" if doc.analysts else "")
             + f"\n{_paged(doc)}")
     ix, out, rejected = Index(doc), [], []
-    def read(part: str, text: str, tries: int = 2) -> List[Dict[str, Any]]:
-        for n in range(tries):
-            try:
-                return objects(ask(_EXTRACT + part, text, "forecast_claims", ticker), "claims")
-            except ValueError:                   # prose instead of JSON
-                if n == tries - 1:
-                    raise
-        return []
+    def read(part: str, text: str, tries: int = 3) -> List[Dict[str, Any]]:
+        return rows(_EXTRACT + part, text, "forecast_claims", ticker, "claims", tries)
 
-    raws = [r for part in _PASSES for r in read(part, user)]
+    with ThreadPoolExecutor(len(_PASSES)) as ex:
+        raws = [r for found in ex.map(lambda part: read(part, user), _PASSES) for r in found]
     first = [c for r in raws if (c := clean_claim(r, doc, ix)[0])]
     if doc.kind != "annual_report" and (gaps := uncovered(ix, first)):
         head = user.split("\n\n", 1)[0]
@@ -465,7 +480,8 @@ def _look(doc: Doc, promises: List[Dict[str, Any]], company: str, ticker: str) -
     user = (f"Company: {company}\nPromises made earlier, each with its deadline:\n" + "\n".join(lines)
             + f"\n\nLATER document: {doc.title}{' (' + doc.date + ')' if doc.date else ''}\n\n{_paged(doc)}")
     known, ix, out = {p["id"] for p in promises}, Index(doc), []
-    for raw in objects(ask(_EVIDENCE, user, "forecast_evidence", ticker), "evidence"):
+    # Finding the one sentence that settles a promise is the hardest reading here, so it gets more thought.
+    for raw in rows(_EVIDENCE, user, "forecast_evidence", ticker, "evidence", effort="medium"):
         quote = re.sub(r"\s+", " ", str(raw.get("quote") or "")).strip()
         hit = ix.find(quote)
         if raw.get("id") not in known or raw.get("status") not in STATUSES or not hit or ix.by_analyst(hit["speaker"]):

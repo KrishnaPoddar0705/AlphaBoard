@@ -69,7 +69,13 @@ export interface LiveRecord {
   open: { symbol: string; name: string; quarter: string; sealed_at: string; sha256: string }[]
 }
 
-export interface ForecastJob { symbol: string; status: 'running' | 'ready' | 'failed'; progress: (Step & { detail?: string | null })[] | null; error: string | null; report: Report | null; record?: LiveRecord }
+export type ScanStep = Step & { detail?: string | null }
+/** One line of what the scan did; `quote` is a passage it has just read. */
+export interface Activity { n: number; at: number; step: string; text: string; quote: string | null }
+export interface ForecastJob {
+  symbol: string; status: 'running' | 'ready' | 'failed'; progress: ScanStep[] | null; error: string | null
+  report: Report | null; record?: LiveRecord; activity?: Activity[]; elapsed?: number
+}
 
 export interface Teaser {
   symbol: string; name: string; next_results: NextResults; generated_at: string; score: Score
@@ -106,6 +112,19 @@ export async function loadTeaser(symbol: string): Promise<Teaser> {
   try {
     return (await api.get<Teaser>(`/api/forecast/public/${encodeURIComponent(symbol)}`)).data
   } catch (err) { throw explain(err, 'Could not load the report.') }
+}
+
+// -- the loading bar --------------------------------------------------------------
+
+/** How full the bar is, 0 to 1: near 80% within ten seconds, the rest by steps really finished. */
+export function barAt(seconds: number, steps: ScanStep[]): number {
+  const quick = 0.8 * (1 - Math.exp(-Math.max(0, seconds) / 3))
+  if (!steps.length) return quick
+  const share = steps.reduce((n, s) => {
+    const [, a, b] = /^(\d+) of (\d+)$/.exec(s.detail ?? '') ?? []
+    return n + (s.status === 'done' || s.status === 'skipped' ? 1 : s.status === 'running' && Number(b) > 0 ? Number(a) / Number(b) : 0)
+  }, 0) / steps.length
+  return quick + (quick / 0.8) * 0.19 * share
 }
 
 // -- wording and colour ---------------------------------------------------------

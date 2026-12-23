@@ -14,6 +14,7 @@ for what is new. All verdicts, scores and forecasts are computed in code.
 """
 import hashlib
 import json
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -27,12 +28,18 @@ VERSION = 1
 STEPS = [("dates", "Find the next results date"), ("read", "Read the calls and reports"), ("claims", "Pull out every claim"),
          ("review", "Check which claims are real promises"), ("evidence", "Look for proof in later documents"),
          ("forecast", "Score, backtest and forecast"), ("seal", "Seal the forecast")]
-WORKERS = 3
+WORKERS = 6
 
 
 class Progress:
     def __init__(self) -> None:
         self.steps = [{"key": k, "label": l, "status": "pending", "detail": None} for k, l in STEPS]
+        self.log: List[Dict[str, Any]] = []            # what actually happened, in order, for the loading screen
+        self._lock, self._t0 = threading.Lock(), time.time()
+
+    def note(self, key: str, text: str, quote: Optional[str] = None) -> None:
+        with self._lock:
+            self.log.append({"n": len(self.log), "at": round(time.time() - self._t0, 1), "step": key, "text": text, "quote": quote})
 
     def set(self, key: str, status: str, detail: Optional[str] = None) -> None:
         for s in self.steps:
@@ -58,13 +65,17 @@ def _review_key(claims: List[Dict[str, Any]]) -> str:
     return hashlib.sha256(f"{reader.VERSION}:{reader.check_model()}:{body}".encode()).hexdigest()
 
 
-def run(listing: Dict[str, Any], on_progress: Callable[[List[Dict[str, Any]]], None] = lambda p: None) -> Dict[str, Any]:
+def run(listing: Dict[str, Any], on_progress: Callable[[List[Dict[str, Any]], List[Dict[str, Any]]], None] = lambda steps, log: None) -> Dict[str, Any]:
     t0, p = time.time(), Progress()
     code, symbol = listing["code"], listing["symbol"]
 
     def step(key: str, status: str, detail: Optional[str] = None) -> None:
         p.set(key, status, detail)
-        on_progress(p.snapshot())
+        on_progress(p.snapshot(), list(p.log))
+
+    def note(key: str, text: str, quote: Optional[str] = None) -> None:
+        p.note(key, text, quote)
+        on_progress(p.snapshot(), list(p.log))
 
     step("dates", "running")
     company = screener.get_company(code)
@@ -73,6 +84,7 @@ def run(listing: Dict[str, Any], on_progress: Callable[[List[Dict[str, Any]]], N
     name, facts = company.get("name") or symbol, Facts.of(company)
     if facts.latest is None:
         raise LookupError("No quarterly results are filed for this company.")
+    note("dates", f"Opened {name}'s filings. Results are in up to {P.label(facts.latest)}.")
     filed = dates.filed_dates(code)
 
     calls = S.list_calls(company)
@@ -91,6 +103,9 @@ def run(listing: Dict[str, Any], on_progress: Callable[[List[Dict[str, Any]]], N
            [("annual_report", r, f"ar-{r['year']}") for r in S.list_reports(company, min(c["q"] for c in calls))]
     rows: Dict[str, Dict[str, Any]] = {}
     done = {"n": 0}
+    title = lambda kind, row: f"{P.label(row['q'])} earnings call" if kind == "call" else f"FY{row['year'] % 100:02d} annual report"
+    reports = len(todo) - len(calls)
+    note("read", f"Found {len(calls)} earnings calls{f' and {reports} annual reports' if reports else ''}.")
 
     # 1. Claims, one document at a time per worker.
     step("read", "running", f"0 of {len(todo)}")
@@ -103,13 +118,21 @@ def run(listing: Dict[str, Any], on_progress: Callable[[List[Dict[str, Any]]], N
         link = row.get("transcript") or row.get("ppt") if kind == "call" else row["url"]
         if hit and hit["meta"]["read"] and (hit["meta"]["url"] == link or hit["meta"]["source"] == "Drishti" and not row.get("transcript")):
             rows[key] = hit
+            note("claims", f"{title(kind, row)}: read before, {len(hit['claims'])} claims on file.")
         else:
+            note("read", f"Downloading the {title(kind, row)}.")
             doc = get_doc(kind, row)
+            if doc.pages:
+                note("read", f"Reading the {title(kind, row)}, {len(doc.pages)} pages.")
             got = reader.extract(doc, name, symbol) if doc.pages else {"claims": [], "rejected": []}
             rows[key] = {"symbol": symbol, "doc_id": key, "reader": _reader_id(), "meta": doc.meta(), "claims": got["claims"],
                          "rejected": got["rejected"], "evidence": {}}
             if doc.pages:
                 store.save_document(rows[key])
+                dated = [c for c in got["claims"] if c["testable"]]
+                note("claims", f"{title(kind, row)}: {len(got['claims'])} claims, {len(dated)} with a target and a date.", dated[0]["quote"][:180] if dated else None)
+            else:
+                note("read", f"{title(kind, row)}: could not be read. {doc.error or ''}".strip())
         done["n"] += 1
         step("read", "running", f"{done['n']} of {len(todo)}")
 
@@ -133,10 +156,12 @@ def run(listing: Dict[str, Any], on_progress: Callable[[List[Dict[str, Any]]], N
     if rcache and rcache["meta"].get("key") == rkey:
         claims = rcache["claims"]
     else:
+        note("review", f"Asking three times over which of {sum(c['testable'] for c in raw)} dated claims are real promises.")
         claims, _ = check.review(raw, name, symbol)
         store.save_document({"symbol": symbol, "doc_id": "review", "reader": _reader_id(), "meta": {"key": rkey}, "claims": claims,
                              "rejected": [], "evidence": {}})
     promises = PR.build(claims)
+    note("review", f"{len(promises)} separate promises once repeats are joined. {sum(not c['testable'] for c in claims)} claims were too vague to test.")
     step("review", "done", f"{len(promises)} promises")
 
     # 3. Proof. Only pairs not looked at before are read.
@@ -154,12 +179,16 @@ def run(listing: Dict[str, Any], on_progress: Callable[[List[Dict[str, Any]]], N
         doc = get_doc(*jobs[key])
         if not doc.pages:
             return
+        where = title(*jobs[key])
+        note("evidence", f"{where}: looking for news of {len(need)} earlier promises.")
         found = check.rule(check.pairs(reader.find_evidence(doc, need, name, symbol), need, doc.q), name, symbol)
         seen: Dict[str, List[Dict[str, Any]]] = {_pair_key(q): [] for q in need}
         for e in found:
             seen[_pair_key(by_id[e["id"]])].append(e)
         row["evidence"] = {**row["evidence"], **seen}
         store.save_document(row)
+        hits = len({e["id"] for e in found})
+        note("evidence", f"{where}: news on {hits} of them." if hits else f"{where}: nothing definite.", found[0]["quote"][:180] if found else None)
 
     _each(prove, list(rows))
     keys = {_pair_key(q): q["id"] for q in promises}
@@ -178,10 +207,15 @@ def run(listing: Dict[str, Any], on_progress: Callable[[List[Dict[str, Any]]], N
     for j in judged:
         j["timeline"] = marks[j["id"]]
     s = SC.score(judged, latest)
+    note("forecast", f"{s['resolved']} promises are settled. " + (f"Promise score: {s['score']} out of 100." if s["score"] is not None else "Too few for a score."))
     for j in judged:
         j["weight"] = round(SC.weight(j, latest), 2) if j["verdict"]["status"] in PR.SCORED else None
     bt = model.backtest(facts, promises, evidence, last_doc) if not facts.lender else None
     fc = model.forecast(facts, judged, bt) if bt else None
+    if bt:
+        note("forecast", f"Replayed {bt['n']} past quarters using only what was known at the time.")
+    if fc:
+        note("forecast", f"{fc['label']} forecast is ready.")
     step("forecast", "done")
 
     vague = [c for c in claims if not c["testable"]]
@@ -202,6 +236,7 @@ def run(listing: Dict[str, Any], on_progress: Callable[[List[Dict[str, Any]]], N
     }
     step("seal", "running")
     report["seal"] = seal.seal(report, filed)
+    note("seal", "Forecast sealed." if report["seal"]["sealed"] else f"Not sealed. {report['seal']['reason'] or ''}".strip())
     step("seal", "done" if report["seal"]["sealed"] else "skipped")
     return report
 
