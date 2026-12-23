@@ -3248,6 +3248,22 @@ scheduler.add_job(
 _briefs.catch_up()
 print("Scheduled Command Center briefs: daily 08:00 IST, weekly Mon 08:00 IST")
 
+# Forecast (app/forecast/watch.py): refresh results dates each morning, and through the
+# day look for newly filed results so sealed forecasts are scored without anyone asking.
+from .forecast import watch as _forecast_watch
+
+scheduler.add_job(
+    func=_forecast_watch.daily,
+    trigger=CronTrigger(hour=7, minute=0, timezone=_briefs.IST),
+    id='forecast_dates', name='Refresh results dates', replace_existing=True, misfire_grace_time=3600, coalesce=True,
+)
+scheduler.add_job(
+    func=_forecast_watch.check,
+    trigger=CronTrigger(hour='12-23', minute='0,30', timezone=_briefs.IST),
+    id='forecast_check', name='Score forecasts when results are filed', replace_existing=True, misfire_grace_time=900, coalesce=True,
+)
+_forecast_watch.catch_up()
+
 
 # ---------------------------------------------------------------------------
 # Thinking Board connectors (Command Center). Authenticated with the caller's Supabase
@@ -3460,3 +3476,45 @@ def learn_run(body: _LearnRequest, request: Request, user_id: str = Depends(requ
 def learn_map(symbol: str, request: Request, user_id: str = Depends(require_supabase_user)):
     token = (request.headers.get("authorization") or "").partition(" ")[2]
     return _learn.get(symbol.strip().upper()[:24], token)
+
+
+# ---------------------------------------------------------------------------
+# Forecast (app/forecast): management's promises checked against what happened, a
+# promise score, and a sealed next-quarter forecast. A new stock costs AI credit, so
+# scans are capped per user per day. The public routes answer 404 until FORECAST_PUBLIC
+# is set, and return a teaser built on the server.
+# ---------------------------------------------------------------------------
+from .forecast import api as _forecast
+
+
+class _ForecastRequest(_BaseModel):
+    query: str
+    force: bool = False
+
+
+def _caller_ip(request: Request) -> str:
+    return request.headers.get("fly-client-ip") or (request.client.host if request.client else "unknown")
+
+
+@app.post("/api/forecast/run", status_code=202)
+def forecast_run(body: _ForecastRequest, user_id: str = Depends(require_supabase_user)):
+    if not body.query.strip():
+        raise HTTPException(status_code=400, detail="Type a company name or ticker.")
+    return _forecast.start(body.query, user_id, force=body.force)
+
+
+@app.get("/api/forecast/report/{symbol}")
+def forecast_report(symbol: str, user_id: str = Depends(require_supabase_user)):
+    return _forecast.get(symbol.strip().upper()[:24])
+
+
+@app.get("/api/forecast/public/{symbol}")
+def forecast_public(symbol: str, request: Request):
+    enforce_rate_limit(f"forecast-public:{_caller_ip(request)}", limit=30, window=60, detail="Too many requests. Give it a minute.")
+    return _forecast.teaser(symbol.strip().upper()[:24])
+
+
+@app.get("/api/forecast/record")
+def forecast_record(request: Request):
+    enforce_rate_limit(f"forecast-public:{_caller_ip(request)}", limit=30, window=60, detail="Too many requests. Give it a minute.")
+    return _forecast.public_record()

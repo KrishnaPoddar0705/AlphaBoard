@@ -33,6 +33,7 @@ type ViewEntry = { label: string; aliases: string[]; devOnly?: boolean }
 /** One entry per Command Center view. Typed against View so a new view must be added here. */
 const COMMAND_CENTER_VIEWS = {
   home: { label: 'Today', aliases: ['today', 'home', 'command center', 'command centre', 'dashboard', 'home screen'] },
+  forecast: { label: 'Forecast', aliases: ['forecast', 'forecasts', 'promise score', 'management promises', 'promise ledger', 'earnings forecast'] },
   forensics: { label: 'Forensics', aliases: ['forensics', 'forensic', 'forensic reports', 'forensics report'] },
   learn: { label: 'Learn', aliases: ['learn', 'learning', 'company anatomy', 'value chain', 'cost teardown', 'teardown'] },
   board: { label: 'Coverage', aliases: ['coverage', 'coverage board', 'stocks we cover', 'covered stocks'] },
@@ -89,7 +90,7 @@ export const DESTINATIONS: Destination[] = [...VIEW_DESTINATIONS, ...ROUTE_DESTI
 export const NOT_VOICE_ROUTES = [
   '/login/*', '/sign-up/*', '/auth/callback', '/', '/index.html', '*',
   '/stock/:ticker', '/stock/:ticker/community', '/stock/:ticker/community/:postId', '/stock/:ticker/financials',
-  '/command-center/stock/:ticker', '/analyst/:id/performance',
+  '/command-center/stock/:ticker', '/analyst/:id/performance', '/forecast/:symbol',
   '/research/chat', '/research/chat/:conversationId', '/research/:id',
   // Reached as cc:* destinations above (the route itself is /command-center).
   '/command-center',

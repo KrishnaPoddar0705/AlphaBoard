@@ -86,7 +86,7 @@ See `FLY_DEPLOYMENT.md` for the full runbook.
 **The backend must stay a single always-on machine.** `app/main.py:53` runs an
 in-process APScheduler: two 10:00 UTC cron jobs, plus the Command Center briefs
 (`app/briefs.py`, daily 08:00 IST and Mondays 08:00 IST). Auto-stop makes them
-silently skip; a second machine makes them run twice. Never set
+silently skip (forecasts would go unscored); a second machine makes them run twice. Never set
 `auto_stop_machines` on, and never `fly scale count` above 1 — move the
 scheduler out of the web process first.
 
@@ -129,6 +129,19 @@ buckets, one OpenRouter call (`LEARN_MODEL`) gives structure only (stages, input
 key from `learn/catalog.py`), and `learn/factors.py` computes every number (correlation, beta,
 AR(1) baseline, margin bps) from Yahoo chart-API weekly closes. Maps are cached in memory and in
 `learn_maps` (needs `database/migrations/migration_add_learn_maps.sql`) for 7 days.
+
+Command Center > Forecast (`?view=forecast&s=SYMBOL`, public teaser at `/forecast/:symbol`) checks
+management's promises from the last 12 calls against what happened, scores them, and seals a
+next-quarter forecast that is scored automatically when results are filed. `backend/app/forecast`:
+`sources` (Screener PDFs, Drishti for gaps) -> `reader` (AI quotes claims; a quote not found in the
+source is dropped) -> `check` (a second model can only remove, relabel or group) -> `promises`,
+`score`, `model` (pure code; never let the LLM compute a number). Verdicts and the backtest share one
+function of `as_of`, and `Facts.known` / `promises.as_known` remove everything later: keep it that way.
+Needs `database/migrations/migration_add_forecasts.sql` and `FORECAST_SERVICE_KEY` (falls back to
+`BRIEF_SERVICE_KEY`, then `SUMMARY_CACHE_KEY`); without them reports live in memory and nothing is
+sealed. Sealed rows are append-only by trigger, service role included. Models: `FORECAST_MODEL`,
+`FORECAST_CHECK_MODEL`. The public routes answer 404 until `FORECAST_PUBLIC=true`. `forecast/watch.py`
+adds two jobs to the in-process scheduler (07:00 IST, and every 30 min 12:00-23:30 IST).
 
 Voice assistant (floating mic, `frontend/src/components/voice`): instant commands (navigation,
 dictation) run in the browser; anything else goes to the voice agent (`lib/voice/agent/`), which

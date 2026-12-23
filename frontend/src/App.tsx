@@ -16,6 +16,7 @@ import Performance from './pages/Performance';
 import Portfolio from './pages/Portfolio';
 import Leaderboard from './pages/Leaderboard';
 import PublicLeaderboard from './pages/PublicLeaderboard';
+import PublicForecast from './pages/PublicForecast';
 import AnalystPerformance from './pages/AnalystPerformance';
 import CreateOrganization from './components/organization/CreateOrganization';
 import JoinOrganization from './components/organization/JoinOrganization';
@@ -195,6 +196,7 @@ function App() {
           <Route path="/research/chat/:conversationId" element={<LegacyResearchRedirect kind="chat" />} />
           <Route path="/research/:id" element={<LegacyResearchRedirect kind="report" />} />
           <Route path="/leaderboard" element={<Leaderboard />} />
+          <Route path="/forecast/:symbol" element={<PublicForecast />} />
           <Route path="/leaderboard/public" element={<PublicLeaderboard />} />
           <Route path="/analyst/:id/performance" element={
             <PrivateRoute>

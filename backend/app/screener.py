@@ -25,12 +25,18 @@ TABLE_SECTIONS = ["quarters", "profit-loss", "balance-sheet", "cash-flow", "rati
 
 _PAGE_CACHE: Dict[str, Dict[str, Any]] = {}
 
-_NUM_RE = re.compile(r"^-?[\d,]*\.?\d+%?$")
+_NUM_RE = re.compile(r"^[-+]?[\d,]*\.?\d+%?$")
 
 
 def _clean_label(text: str) -> str:
     # Screener appends " +" to expandable rows ("Sales +", "Borrowings +").
     return re.sub(r"\s*\+\s*$", "", text).strip()
+
+
+def _clean_period(text: str) -> str:
+    # A column filed on the other basis is marked: "Dec 2025 \n (S)". Without this the
+    # period does not parse and the whole quarter is dropped downstream.
+    return re.sub(r"\s*\([SC]\)$", "", re.sub(r"\s+", " ", text).strip())
 
 
 def _to_number(text: str) -> Any:
@@ -52,7 +58,7 @@ def _parse_table(section) -> Optional[Dict[str, Any]]:
     table = section.find("table", class_="data-table")
     if table is None or table.find("thead") is None or table.find("tbody") is None:
         return None
-    header = [th.get_text(" ", strip=True) for th in table.find("thead").find_all("th")]
+    header = [_clean_period(th.get_text(" ", strip=True)) for th in table.find("thead").find_all("th")]
     rows: List[List[Any]] = []
     for tr in table.find("tbody").find_all("tr"):
         cells = tr.find_all("td")
@@ -99,7 +105,7 @@ def _parse_documents(doc_section) -> Dict[str, List[Dict[str, Any]]]:
                 if period:
                     out["concalls"].append({
                         "date": None, "title": f"Concall · {period}", "url": url,
-                        "tag": tag if url else "Not filed", "summary": None,
+                        "tag": tag if url else "Not filed", "summary": None, "links": links,
                     })
         elif "credit-ratings" in classes:
             for li in block.find_all("li"):
