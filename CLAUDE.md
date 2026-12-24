@@ -143,7 +143,9 @@ Needs `database/migrations/migration_add_forecasts.sql` and `FORECAST_SERVICE_KE
 sealed. Sealed rows are append-only by trigger, service role included. Models: `FORECAST_MODEL`,
 `FORECAST_CHECK_MODEL`, both GPT-6 Luna by default (about $0.17 a first scan; Sonnet costs 20 times more per token).
 Bump `reader.VERSION` when the reading prompts change, or cached readings are reused. While a scan runs the job
-carries `activity`, the real log the loading screen shows; its bar is paced (`barAt`), so it never shows a percentage. The public routes answer 404 until `FORECAST_PUBLIC=true`. `forecast/watch.py`
+carries `activity`, the real log the loading screen shows; its bar is paced (`barAt`), so it never shows a percentage.
+The promise timeline (`PromiseTimeline.tsx`) only arranges the report: `lib/promiseTimeline.ts` sorts promises into themes by
+metric, then by words, and puts one subject (`thing`) on one line. Pure frontend, so saved reports need no rescan. The public routes answer 404 until `FORECAST_PUBLIC=true`. `forecast/watch.py`
 adds two jobs to the in-process scheduler (07:00 IST, and every 30 min 12:00-23:30 IST).
 
 Voice assistant (floating mic, `frontend/src/components/voice`): instant commands (navigation,

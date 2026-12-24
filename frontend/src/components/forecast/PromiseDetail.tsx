@@ -9,6 +9,7 @@ const CHANGE = { pushed: 'Date pushed', cut: 'Target cut', replaced: 'Plan repla
 /** What was said, what happened, and how that became a verdict. */
 export default function PromiseDetail({ p }: { p: PromiseRow }) {
   const { proof } = p.verdict
+  const changes = p.changes.filter((c) => c.quote !== proof?.quote)     // already shown as the proof
   return (
     <div className="space-y-4">
       <p className="text-[13.5px] font-medium text-[#1C1B17]">{p.verdict.why}</p>
@@ -26,9 +27,9 @@ export default function PromiseDetail({ p }: { p: PromiseRow }) {
           <p className="text-[13px] text-[#6F6A60]">Nothing in the later calls and reports settles this yet.</p>
         )}
       </div>
-      {p.changes.length > 0 && (
+      {changes.length > 0 && (
         <div className="space-y-3">
-          {p.changes.map((c) => (
+          {changes.map((c) => (
             <Quote key={`${c.q}-${c.kind}`} label={`${CHANGE[c.kind]} on the ${quarterLabel(c.q)} call, from ${c.from} to ${c.to}`} quote={c.quote} url={c.url} page={c.page} />
           ))}
         </div>

@@ -11,7 +11,7 @@ import type { Step } from '@/lib/learn'
 export type Status = 'delivered' | 'partly' | 'missed' | 'walked_back' | 'replaced' | 'on_track' | 'off_track' | 'open' | 'no_proof'
 
 export interface Proof { kind: 'filed' | 'reported'; title: string; url: string | null; page?: number | null; date?: string | null; quote?: string; basis?: string | null }
-export interface Verdict { status: Status; credit?: number | null; why: string; actual_text: string | null; proof: Proof | null }
+export interface Verdict { status: Status; credit?: number | null; why: string; actual_text: string | null; proof: Proof | null; resolved_q?: number | null }
 
 /** What the public teaser shows of a promise. */
 export interface PromiseBrief {
@@ -23,6 +23,7 @@ export interface Change { kind: 'pushed' | 'cut' | 'replaced'; q: number; from: 
 export interface PromiseRow extends PromiseBrief {
   speaker: string | null; due: number; due_how: string; firmness: 'commitment' | 'guidance' | 'aspiration'; weight: number | null
   mentions: Mention[]; changes: Change[]; timeline: { q: number; status: Status }[]
+  metric?: string; check?: 'filed' | 'reported'; thing?: string
 }
 
 export interface Range { mid: number; low: number | null; high: number | null; last_year: number }
