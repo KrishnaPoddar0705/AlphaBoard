@@ -31,7 +31,7 @@ const BY_WORDS: [RegExp, Theme][] = [
   [/\b(stores?|dealers?\w*|outlets?|showrooms?|network|exports?|market share|distribution|branch(es)?|touch ?points?)\b/, 'Stores and markets'],
   [/\b(plants?|\w*factory|facility|capacity|commission\w*|production|greenfield|brownfield|installation|construction|yields?|lines?|land|building)\b/, 'Plants and capacity'],
   [/\b(launch\w*|unveil\w*|availab\w*|portfolio|pilots?|deliver\w*|roll-?outs?|products?|models?|introduc\w*|variants?|platform|certification|transition|integration|r&d|prototype|trials?)\b/, 'Products and launches'],
-  [/\b(revenue|sales|orders?|volumes?|growth|bookings?)\b/, 'Growth and sales'],
+  [/\b(revenue|sales|orders?|volumes?|growth|bookings?|guidance)\b/, 'Growth and sales'],
 ]
 
 /** The name of the thing is trusted before the sentence about it. */

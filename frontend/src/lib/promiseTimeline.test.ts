@@ -20,6 +20,7 @@ describe('themes', () => {
     ['milestone', 'ehv cable plant', 'Plants and capacity'], ['other', 'gross margin', 'Margins and costs'], ['other', 'auto free cash flow', 'Cash, debt and capex'],
     ['milestone', 'dealership go-live', 'Stores and markets'], ['milestone', 'nbfc consolidation approvals', 'Deals and approvals'],
     ['other', 'scope 3 emissions reduction', 'Sustainability and people'], ['milestone', 'cash market share', 'Stores and markets'], ['other', 'top-quartile satisfaction', 'Other commitments'],
+    ['milestone', 'new mid-term guidance', 'Growth and sales'],
   ])('%s / %s is %s', (metric, thing, theme) => expect(themeOf(promise(1, 2, 'open', { metric, thing }))).toBe(theme))
 
   it('keep every promise, once', () => {

@@ -8,8 +8,13 @@
 # Vite fingerprints everything under /assets with a content hash
 # (index-45PzKMw7.js), so a given URL can never change contents. Cache it
 # permanently and let the hash handle invalidation.
+#
+# Browsers only: the CDN cache in front of Pages must not keep them. While a
+# release rolls out, a new bundle's URL can briefly answer with the SPA fallback
+# (index.html), and the CDN then served that HTML as the app's script for a year.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+  CDN-Cache-Control: no-store
 
 # The entry point is NOT hashed and must be revalidated every load, otherwise
 # users keep booting an old bundle that references deleted asset hashes.
