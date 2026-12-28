@@ -14,6 +14,26 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:ital,wght@0,400;0,500;0,600;1,400&display=swap"
     rel="stylesheet">
   <script>
+    // Self-repair for a release rollout. For a few seconds a new bundle's URL can answer with
+    // the SPA fallback (this page), and /assets is cached for a year, so a browser that loads
+    // the site then keeps a blank page. When an asset fails to load, fetch it past the cache
+    // until it is real, then reload. At most three times per tab, so it can never loop.
+    window.addEventListener('error', function (e) {
+      var url = e.target && (e.target.src || e.target.href);
+      if (!url || url.indexOf(location.origin + '/assets/') !== 0) return;
+      var n = 0;
+      try { n = +(sessionStorage.getItem('asset-repair') || 0); sessionStorage.setItem('asset-repair', n + 1); } catch (_) { return; }
+      if (n >= 3) return;
+      (function retry(left) {
+        fetch(url, { cache: 'reload' }).then(function (r) {
+          var real = r.ok && !/text\/html/.test(r.headers.get('content-type') || '');
+          if (real || !left) location.reload();
+          else setTimeout(function () { retry(left - 1); }, 3000);
+        }).catch(function () { if (left) setTimeout(function () { retry(left - 1); }, 3000); });
+      })(20);
+    }, true);
+  </script>
+  <script>
     // Immediate 404 handler - runs before React loads
     // If the server returns a 404 HTML page, this script will redirect to index.html
     // so React Router can handle the routing client-side

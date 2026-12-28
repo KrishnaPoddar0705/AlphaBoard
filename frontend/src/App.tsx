@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useUser } from '@clerk/clerk-react';
 import LayoutV2 from './components/LayoutV2';
@@ -17,6 +17,7 @@ import Portfolio from './pages/Portfolio';
 import Leaderboard from './pages/Leaderboard';
 import PublicLeaderboard from './pages/PublicLeaderboard';
 import PublicForecast from './pages/PublicForecast';
+import PublicLearn from './pages/PublicLearn';
 import AnalystPerformance from './pages/AnalystPerformance';
 import CreateOrganization from './components/organization/CreateOrganization';
 import JoinOrganization from './components/organization/JoinOrganization';
@@ -33,9 +34,6 @@ import { ensureVoterSession } from './lib/auth/ensureVoterSession';
 import { Toaster } from 'react-hot-toast';
 import { PaperPortfolioProvider, usePaperPortfolio } from './contexts/PaperPortfolioContext';
 import { useOrganization, type OrgRole } from './hooks/useOrganization';
-
-// Lazy: Learn's isometric kit only downloads when a map is opened.
-const PublicLearn = lazy(() => import('./pages/PublicLearn'));
 
 /**
  * Keeps the paper-trading pages (/portfolio and /history) unreachable for
@@ -200,7 +198,7 @@ function App() {
           <Route path="/research/:id" element={<LegacyResearchRedirect kind="report" />} />
           <Route path="/leaderboard" element={<Leaderboard />} />
           <Route path="/forecast/:symbol" element={<PublicForecast />} />
-          <Route path="/learn/:symbol?" element={<Suspense fallback={null}><PublicLearn /></Suspense>} />
+          <Route path="/learn/:symbol?" element={<PublicLearn />} />
           <Route path="/leaderboard/public" element={<PublicLeaderboard />} />
           <Route path="/analyst/:id/performance" element={
             <PrivateRoute>
