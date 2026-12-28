@@ -66,7 +66,7 @@ async function auth() {
 
 function explain(err: unknown, fallback: string): Error {
   const e = err as { response?: { status?: number; data?: { detail?: string } } }
-  if (e.response?.status === 429) return new Error('Ten rebuilds in ten minutes is the limit. Give it a few minutes.')
+  if (e.response?.status === 429) return new Error(e.response.data?.detail?.startsWith('Too many requests') ? e.response.data.detail : 'Ten rebuilds in ten minutes is the limit. Give it a few minutes.')
   if (e.response?.status === 401) return new Error('Your session expired. Reload the page.')
   if (!e.response) return new Error('Could not reach the AlphaBoard server.')
   return new Error(e.response.data?.detail || fallback)
@@ -88,6 +88,50 @@ export async function pollLearn(symbol: string): Promise<LearnJob> {
   } catch (err) {
     throw explain(err, 'Could not load the map.')
   }
+}
+
+export interface LearnListing { symbol: string; name: string | null; sector: string | null }
+
+/** Stored maps, open to anyone; these never start a build. */
+export async function loadPublicIndex(): Promise<LearnListing[]> {
+  try {
+    return (await api.get<LearnListing[]>('/api/learn/public')).data
+  } catch (err) {
+    throw explain(err, 'Could not load the companies.')
+  }
+}
+
+export async function loadPublicMap(symbol: string): Promise<LearnMap> {
+  try {
+    return (await api.get<LearnMap>(`/api/learn/public/${encodeURIComponent(symbol)}`)).data
+  } catch (err) {
+    throw explain(err, 'Could not load the map.')
+  }
+}
+
+// -- the loading screen for a map that is already stored ---------------------------
+
+/** The longest a stored map waits. One that was built faster takes the time it took. */
+export const REPLAY_MAX_S = 18
+
+export const replaySeconds = (map: Pick<LearnMap, 'duration_s'>) =>
+  map.duration_s > 0 ? Math.min(REPLAY_MAX_S, map.duration_s) : REPLAY_MAX_S
+
+/** The build's steps, and the share of the time gone when each one ends. */
+const REPLAY: [key: string, label: string, ends: number][] = [
+  ['resolve', 'Find the listing', 0.08], ['facts', 'Read filed cost split', 0.3], ['model', 'Map the value chain', 0.78],
+  ['prices', 'Pull commodity history', 0.93], ['factors', 'Compute sensitivities', 1],
+]
+
+/** The checklist as it stood `share` (0 to 1) of the way through this map's build. */
+export function replaySteps(map: Pick<LearnMap, 'pnl'>, share: number): Step[] {
+  let started = true
+  return REPLAY.map(([key, label, ends]) => {
+    const done = share >= ends
+    const status = done ? (key === 'facts' && !map.pnl.source_url ? 'skipped' : 'done') : started ? 'running' : 'pending'
+    started = done
+    return { key, label, status }
+  })
 }
 
 /** ₹ Cr and % formatting shared by the canvases. */

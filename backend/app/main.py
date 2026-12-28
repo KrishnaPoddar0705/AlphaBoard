@@ -3478,6 +3478,21 @@ def learn_map(symbol: str, request: Request, user_id: str = Depends(require_supa
     return _learn.get(symbol.strip().upper()[:24], token)
 
 
+# Open to anyone: stored maps only, so a visitor can never start a paid build.
+@app.get("/api/learn/public")
+def learn_public_index(request: Request, response: Response):
+    enforce_rate_limit(f"learn-public:{_caller_ip(request)}", limit=60, window=60, detail="Too many requests. Give it a minute.")
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return _learn.public_index()
+
+
+@app.get("/api/learn/public/{symbol}")
+def learn_public_map(symbol: str, request: Request, response: Response):
+    enforce_rate_limit(f"learn-public:{_caller_ip(request)}", limit=60, window=60, detail="Too many requests. Give it a minute.")
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return _learn.public_map(symbol.strip().upper()[:24])
+
+
 # ---------------------------------------------------------------------------
 # Forecast (app/forecast): management's promises checked against what happened, a
 # promise score, and a sealed next-quarter forecast. A new stock costs AI credit, so

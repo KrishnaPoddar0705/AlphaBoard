@@ -128,7 +128,12 @@ teardown, and a factor board. `backend/app/learn`: Screener's expense schedules 
 buckets, one OpenRouter call (`LEARN_MODEL`) gives structure only (stages, input split, a proxy
 key from `learn/catalog.py`), and `learn/factors.py` computes every number (correlation, beta,
 AR(1) baseline, margin bps) from Yahoo chart-API weekly closes. Maps are cached in memory and in
-`learn_maps` (needs `database/migrations/migration_add_learn_maps.sql`) for 7 days.
+`learn_maps` (needs `database/migrations/migration_add_learn_maps.sql`); one older than 7 days is served
+at once and rebuilt behind it. The BSE 500 (`learn/bse500.txt`) is built ahead of time with
+`python -m app.learn.seed build app/learn/bse500.txt OUT_DIR`, then `... seed upload OUT_DIR`, and is public with
+no sign-in at `/learn` and `/learn/:symbol` (`GET /api/learn/public*`: stored maps only, never a build; other
+stored maps stay private because they show what users looked up). A stored map still plays the loading screen
+(`useReplay.ts`) for as long as its build took, 18 s at most, once per tab.
 
 Command Center > Forecast (`?view=forecast&s=SYMBOL`, public teaser at `/forecast/:symbol`) checks
 management's promises from the last 12 calls against what happened, scores them, and seals a

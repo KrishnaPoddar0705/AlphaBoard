@@ -1,0 +1,497 @@
+# BSE 500, 28 Dec 2026, from stockexact.com/indices/bse-500 (496 of 500: four had no price that day)
+RELIANCE|Reliance Industries
+HDFCBANK|HDFC Bank
+JPL|Jio Platforms
+BHARTIARTL|Bharti Airtel
+ICICIBANK|ICICI Bank
+SBIN|State Bank of India
+TCS|Tata Consultancy Services
+BAJFINANCE|Bajaj Finance
+NSE|National Stock Exchange of India
+LT|Larsen & Toubro
+SUNPHARMA|Sun Pharmaceutical Industries
+LICI|Life Insurance Corporation of India
+KOTAKBANK|Kotak Mahindra Bank
+HINDUNILVR|Hindustan Unilever
+INFY|Infosys
+AXISBANK|Axis Bank
+M&M|Mahindra & Mahindra
+TITAN|Titan Company
+MARUTI|Maruti Suzuki India
+ADANIPORTS|Adani Ports and Special Economic Zone
+ETERNAL|Eternal
+HAL|Hindustan Aeronautics
+HCLTECH|HCL Technologies
+ITC|ITC
+ADANIPOWER|Adani Power
+ULTRACEMCO|UltraTech Cement
+DIVISLAB|Divi's Laboratories
+JSWSTEEL|JSW Steel
+ADANIENT|Adani Enterprises
+NTPC|NTPC
+BEL|Bharat Electronics
+BAJAJFINSV|Bajaj Finserv
+BAJAJ-AUTO|Bajaj Auto
+ONGC|Oil & Natural Gas Corporation
+POWERGRID|Power Grid Corporation of India
+NESTLEIND|Nestle India
+ASIANPAINT|Asian Paints
+COALINDIA|Coal India
+EICHERMOT|Eicher Motors
+HINDZINC|Hindustan Zinc
+DMART|Avenue Supermarts
+GRASIM|Grasim Industries
+IOC|Indian Oil Corporation
+HINDALCO|Hindalco Industries
+SHRIRAMFIN|Shriram Finance
+INDIGO|InterGlobe Aviation
+TVSMOTOR|TVS Motor Company
+TATASTEEL|Tata Steel
+TORNTPHARM|Torrent Pharmaceuticals
+DLF|DLF
+WIPRO|Wipro
+ADANIGREEN|Adani Green Energy
+SOLARINDS|Solar Industries India
+TECHM|Tech Mahindra
+SBILIFE|SBI Life Insurance Company
+MOTHERSON|Samvardhana Motherson International
+TRENT|Trent
+BOSCHLTD|Bosch
+PNB|Punjab National Bank
+PIDILITIND|Pidilite Industries
+ABB|ABB India
+LAURUSLABS|Laurus Labs
+BHEL|Bharat Heavy Electricals
+ADANIENSOL|Adani Energy Solutions
+BANKBARODA|Bank of Baroda
+GROWW|Billionbrains Garage Ventures
+UNIONBANK|Union Bank of India
+CHOLAFIN|Cholamandalam Investment and Finance Company
+HYUNDAI|Hyundai Motor India
+TMCV|Tata Motors
+ICICIAMC|ICICI Prudential Asset Management Company
+TATACAP|Tata Capital
+VBL|Varun Beverages
+JIOFIN|Jio Financial Services
+POWERINDIA|Hitachi Energy India
+VAML|Vedanta Aluminium Metal
+APOLLOHOSP|Apollo Hospitals Enterprise
+SIEMENS|Siemens
+ZYDUSLIFE|Zydus Lifesciences
+HDFCLIFE|HDFC Life Insurance Company
+BAJAJHLDNG|Bajaj Holdings & Investment
+BPCL|Bharat Petroleum Corporation
+INDHOTEL|The Indian Hotels Company
+CIPLA|Cipla
+LENSKART|Lenskart Solutions
+MARICO|Marico
+MEESHO|Meesho
+CGPOWER|CG Power and Industrial Solutions
+LTM|LTM
+GAIL|GAIL (India)
+LODHA|Lodha Developers
+ENRIN|Siemens Energy India
+INDIANB|Indian Bank
+IDEA|Vodafone Idea
+CUMMINSIND|Cummins India
+MANKIND|Mankind Pharma
+BRITANNIA|Britannia Industries
+TATACONSUM|Tata Consumer Products
+LGEINDIA|LG Electronics India
+HDFCAMC|HDFC Asset Management Company
+CANBK|Canara Bank
+DRREDDY|Dr. Reddy's Laboratories
+AUROPHARMA|Aurobindo Pharma
+JINDALSTEL|Jindal Steel
+ABCAPITAL|Aditya Birla Capital
+NYKAA|FSN E-Commerce Ventures
+POLYCAB|Polycab India
+MAXHEALTH|Max Healthcare Institute
+MANIPALHOS|Manipal Health Enterprises
+HEROMOTOCO|Hero MotoCorp
+GVT&D|GE Vernova T&D India
+PAYTM|One 97 Communications
+SBIFUNDS|SBI Funds Management
+TATAPOWER|Tata Power Company
+IRFC|Indian Railway Finance Corporation
+PFC|Power Finance Corporation
+MCX|Multi Commodity Exchange of India
+PERSISTENT|Persistent Systems
+MUTHOOTFIN|Muthoot Finance
+GMRAIRPORT|GMR Airports
+UNITDSPR|United Spirits
+LUPIN|Lupin
+COFORGE|Coforge
+INDUSTOWER|Indus Towers
+GLENMARK|Glenmark Pharmaceuticals
+TMPV|Tata Motors Passenger Vehicles
+BHARATFORG|Bharat Forge
+LLOYDSME|Lloyds Metals and Energy
+JSWENERGY|JSW Energy
+VEDL|Vedanta
+GODREJCP|Godrej Consumer Products
+ATHERENERG|Ather Energy
+FEDERALBNK|The Federal Bank
+HINDPETRO|Hindustan Petroleum Corporation
+ICICIGI|ICICI Lombard General Insurance Company
+ASHOKLEY|Ashok Leyland
+PHOENIXLTD|The Phoenix Mills
+AMBUJACEM|Ambuja Cements
+OFSS|Oracle Financial Services Software
+SHREECEM|Shree Cement
+INDUSINDBK|IndusInd Bank
+IDBI|IDBI Bank
+MOTILALOFS|Motilal Oswal Financial Services
+AUBANK|AU Small Finance Bank
+UNOMINDA|UNO Minda
+NAUKRI|Info Edge (India)
+NHPC|NHPC
+ASTERDM|Aster DM Quality Care
+DIXON|Dixon Technologies (India)
+MAZDOCK|Mazagon Dock Shipbuilders
+JSWINFRA|JSW Infrastructure
+KALYANKJIL|Kalyan Jewellers India
+BANKINDIA|Bank of India
+RECLTD|REC
+BHARTIHEXA|Bharti Hexacom
+SRF|SRF
+PRESTIGE|Prestige Estates Projects
+IDFCFIRSTB|IDFC First Bank
+FORTIS|Fortis Healthcare
+BIOCON|Biocon
+MAHABANK|Bank of Maharashtra
+OIL|Oil India
+DABUR|Dabur India
+NTPCGREEN|NTPC Green Energy
+LTF|L&T Finance
+BAJAJHFL|Bajaj Housing Finance
+ICICILIFE|ICICI Life Insurance
+RBLBANK|RBL Bank
+OBEROIRLTY|Oberoi Realty
+HAVELLS|Havells India
+SAIL|Steel Authority of India
+ALKEM|Alkem Laboratories
+APARINDS|Apar Industries
+NAM-INDIA|Nippon Life India Asset Management
+YESBANK|Yes Bank
+NAVINFLUOR|Navin Fluorine International
+COROMANDEL|Coromandel International
+FLUOROCHEM|Gujarat Fluorochemicals
+SONACOMS|Sona BLW Precision Forgings
+WELCORP|Welspun Corp
+ANTHEM|Anthem Biosciences
+AEGISLOG|Aegis Logistics
+TORNTPOWER|Torrent Power
+JSL|Jindal Stainless
+SCHAEFFLER|Schaeffler India
+NMDC|NMDC
+ABBOTINDIA|Abbott India
+SWIGGY|Swiggy
+POLICYBZR|PB Fintech
+RADICO|Radico Khaitan
+GICRE|General Insurance Corporation of India
+GLAND|Gland Pharma
+WAAREEENER|Waaree Energies
+MRF|MRF
+CUPID|Cupid
+ATGL|Adani Total Gas
+CPPLUS|Aditya Infotech
+GODREJPROP|Godrej Properties
+NATIONALUM|National Aluminium Company
+360ONE|360 ONE WAM
+LINDEINDIA|Linde India
+FACT|Fertilizers and Chemicals Travancore
+SBICARD|SBI Cards and Payment Services
+PETRONET|Petronet LNG
+POONAWALLA|Poonawalla Fincorp
+BERGEPAINT|Berger Paints (I)
+MFSL|Max Financial Services
+TATACOMM|Tata Communications
+LTTS|L&T Technology Services
+SAILIFE|Sai Life Sciences
+GLAXO|GlaxoSmithKline Pharmaceuticals
+IPCALAB|IPCA Laboratories
+SUNDARMFIN|Sundaram Finance
+APLAPOLLO|APL Apollo Tubes
+BALKRISIND|Balkrishna Industries
+COLPAL|Colgate Palmolive (India)
+MPHASIS|MphasiS
+SUZLON|Suzlon Energy
+EMCURE|Emcure Pharmaceuticals
+PIRAMALFIN|Piramal Finance
+AIIL|Authum Investment & Infrastructure
+KPRMILL|K.P.R. Mill
+MEDANTA|Global Health
+PWL|Physicswallah
+AJANTPHARM|Ajanta Pharma
+ANANDRATHI|Anand Rathi Wealth
+HDBFS|HDB Financial Services
+BDL|Bharat Dynamics
+UPL|UPL
+ITCHOTELS|ITC Hotels
+PTCIL|PTC Industries
+NH|Narayana Hrudayalaya
+ENDURANCE|Endurance Technologies
+VMM|Vishal Mega Mart
+JKCEMENT|JK Cement
+TIINDIA|Tube Investments of India
+RVNL|Rail Vikas Nigam
+STARHEALTH|Star Health and Allied Insurance Company
+VOLTAS|Voltas
+ACUTAAS|Acutaas Chemicals
+WOCKPHARMA|Wockhardt
+SUPREMEIND|Supreme Industries
+HINDCOPPER|Hindustan Copper
+PPLPHARMA|Piramal Pharma
+GODREJIND|Godrej Industries
+M&MFIN|Mahindra & Mahindra Financial Services
+AEGISVOPAK|Aegis Vopak Terminals
+SHYAMMETL|Shyam Metalics and Energy
+FORCEMOT|Force Motors
+EXIDEIND|Exide Industries
+RUBICON|Rubicon Research
+CRAFTSMAN|Craftsman Automation
+DELHIVERY|Delhivery
+ANGELONE|Angel One
+URBANCO|Urban Company
+IRCTC|Indian Railway Catering and Tourism Corporation
+KEI|KEI Industries
+SANSERA|Sansera Engineering
+BLUESTARCO|Blue Star
+PAGEIND|Page Industries
+LALPATHLAB|Dr. Lal Path Labs
+SYRMA|Syrma SGS Technology
+PATANJALI|Patanjali Foods
+IREDA|Indian Renewable Energy Development Agency
+NUVAMA|Nuvama Wealth Management
+UBL|United Breweries
+PREMIERENE|Premier Energies
+THERMAX|Thermax
+LICHSGFIN|LIC Housing Finance
+KIMS|Krishna Institute of Medical Sciences
+3MINDIA|3M India
+CONCOR|Container Corporation of India
+NLCINDIA|NLC India
+ASTRAL|Astral
+NEULANDLAB|Neuland Laboratories
+KARURVYSYA|Karur Vysya Bank
+STLTECH|Sterlite Technologies
+HUDCO|Housing & Urban Development Corporation
+DATAPATTNS|Data Patterns (India)
+TATAINVEST|Tata Investment Corporation
+AIAENG|AIA Engineering
+CENTRALBK|Central Bank of India
+HEXT|Hexaware Technologies
+ACMESOLAR|Acme Solar Holdings
+BELRISE|Belrise Industries
+PNBHOUSING|PNB Housing Finance
+UCOBANK|UCO Bank
+CRISIL|Crisil
+COCHINSHIP|Cochin Shipyard
+APOLLOTYRE|Apollo Tyres
+MSUMI|Motherson Sumi Wiring India
+HSCL|Himadri Speciality Chemical
+AETHER|Aether Industries
+JUBLFOOD|Jubilant Foodworks
+GABRIEL|Gabriel India
+ESCORTS|Escorts Kubota
+HFCL|HFCL
+TATATECH|Tata Technologies
+JYOTICNC|Jyoti CNC Automation
+MRPL|Mangalore Refinery and Petrochemicals
+CEMPRO|Cemindia Projects
+ABSLAMC|Aditya Birla Sun Life AMC
+NETWEB|Netweb Technologies India
+CHOLAHLDNG|Cholamandalam Financial Holdings
+GODFRYPHLP|Godfrey Phillips India
+WELSPUNLIV|Welspun Living
+SCHNEIDER|Schneider Electric Infrastructure
+THELEELA|Leela Palaces Hotels & Resorts
+IKS|Inventurus Knowledge Solutions
+GRSE|Garden Reach Shipbuilders & Engineers
+BANDHANBNK|Bandhan Bank
+HONAUT|Honeywell Automation India
+DALBHARAT|Dalmia Bharat
+SJVN|SJVN
+INOXINDIA|INOX India
+MANAPPURAM|Manappuram Finance
+REDINGTON|Redington
+CGCL|Capri Global Capital
+GILLETTE|Gillette India
+DIACABS|Diamond Power Infrastructure
+KIRLOSENG|Kirloskar Oil Engines
+ABDL|Allied Blenders and Distillers
+TIMKEN|Timken India
+TATAELXSI|Tata Elxsi
+GODIGIT|Go Digit General Insurance
+APLLTD|Alembic Pharmaceuticals
+GRANULES|Granules India
+COHANCE|Cohance Lifesciences
+MTARTECH|Mtar Technologies
+NIACL|The New India Assurance Company
+KPIL|Kalpataru Projects International
+AMBER|Amber Enterprises India
+FINEORG|Fine Organic Industries
+ZFCVINDIA|ZF Commercial Vehicle Control Systems India
+AFFLE|Affle 3i
+SUNTV|Sun TV Network
+PGHH|Procter & Gamble Hygiene and Health Care
+GESHIP|The Great Eastern Shipping Company
+DEEPAKNTR|Deepak Nitrite
+GUJENERGY|Gujarat Energy
+SUNDRMFAST|Sundram Fasteners
+SHRIPISTON|SPR Auto Technologies
+IGL|Indraprastha Gas
+FSL|Firstsource Solutions
+CHALET|Chalet Hotels
+IIFL|IIFL Finance
+MINDACORP|Minda Corporation
+HBLENGINE|HBL Engineering
+IGIL|International Gemological Institute
+TDPOWERSYS|TD Power Systems
+POLYMED|Poly Medicure
+AWL|AWL Agri Business
+PFOCUS|Prime Focus
+BEML|BEML
+ACC|ACC
+NBCC|NBCC (India)
+CUB|City Union Bank
+PIIND|PI Industries
+CARBORUNIV|Carborundum Universal
+SAGILITY|Sagility
+IRB|IRB Infrastructure Developers
+HONASA|Honasa Consumer
+ENGINERSIN|Engineers India
+CASTROLIND|Castrol India
+JUBLPHARMA|Jubilant Pharmova
+TENNIND|Tenneco Clean Air India
+PINELABS|Pine Labs
+ERIS|Eris Lifesciences
+KAYNES|Kaynes Technology India
+SYNGENE|Syngene International
+AZAD|Azad Engineering
+CAMS|Computer Age Management Services
+BRIGADE|Brigade Enterprises
+AADHARHFC|Aadhar Housing Finance
+KAJARIACER|Kajaria Ceramics
+RRKABEL|R R Kabel
+SUMICHEM|Sumitomo Chemical India
+CHENNPETRO|Chennai Petroleum Corporation
+ZENTEC|Zen Technologies
+EMAMILTD|Emami
+INDGN|Indegene
+ELGIEQUIP|Elgi Equipments
+PFIZER|Pfizer
+NATCOPHARM|Natco Pharma
+HAPPYFORGE|Happy Forgings
+DEEPAKFERT|Deepak Fertilizers and Petrochemicals Corporation
+CESC|CESC
+RAMCOCEM|The Ramco Cements
+JSWCEMENT|JSW Cement
+KFINTECH|Kfin Technologies
+AARTIIND|Aarti Industries
+EMMVEE|Emmvee Photovoltaic Power
+CHOICEIN|Choice International
+RKFORGE|Ramkrishna Forgings
+TATACHEM|Tata Chemicals
+TBOTEK|TBO Tek
+SARDAEN|Sarda Energy & Minerals
+AEQUS|Aequs
+ACE|Action Construction Equipment
+TRITURBINE|Triveni Turbine
+PVRINOX|PVR INOX
+CMPDI|Central Mine Planning & Design Institute
+PGEL|PG Electroplast
+BAYERCROP|Bayer Cropscience
+CYIENT|Cyient
+ECLERX|eClerx Services
+GRAPHITE|Graphite India
+FINCABLES|Finolex Cables
+ONESOURCE|Onesource Specialty Pharma
+J&KBANK|The Jammu & Kashmir Bank
+PARADEEP|Paradeep Phosphates
+KPITTECH|KPIT Technologies
+CAPLIPOINT|Caplin Point Laboratories
+NSDL|National Securities Depository
+DEVYANI|Devyani International
+NAVA|Nava
+ANANTRAJ|Anant Raj
+SAMMAANCAP|Sammaan Capital
+RATNAMANI|Ratnamani Metals & Tubes
+GMDCLTD|Gujarat Mineral Development Corporation
+JINDALSAW|Jindal Saw
+CIEINDIA|CIE Automotive India
+VTL|Vardhman Textiles
+CEATLTD|CEAT
+ATUL|Atul
+LTFOODS|LT Foods
+ABREL|Aditya Birla Real Estate
+GPIL|Godawari Power and Ispat
+CROMPTON|Crompton Greaves Consumer Electricals
+CREDITACC|CreditAccess Grameen
+ZYDUSWELL|Zydus Wellness
+BALRAMCHIN|Balrampur Chini Mills
+IFCI|IFCI
+CHAMBLFERT|Chambal Fertilizers & Chemicals
+RAINBOW|Rainbow Childrens Medicare
+USHAMART|Usha Martin
+SOBHA|Sobha
+ARE&M|Amara Raja Energy & Mobility
+KIRLOSBROS|Kirloskar Brothers
+ZENSARTECH|Zensar Technologies
+TRIDENT|Trident
+CCL|CCL Products (India)
+CONCORDBIO|Concord Biotech
+NUVOCO|Nuvoco Vistas Corporation
+MANYAVAR|Vedant Fashions
+SIGNATURE|Signatureglobal (India)
+BLS|BLS International Services
+JBMA|JBM Auto
+GODREJAGRO|Godrej Agrovet
+EIDPARRY|EID Parry India
+MGL|Mahanagar Gas
+TECHNOE|Techno Electric & Engineering Company
+THANGAMAYL|Thangamayil Jewellery
+JUBLINGREA|Jubilant Ingrevia
+UTIAMC|UTI Asset Management Company
+FIVESTAR|Five-Star Business Finance
+JMFINANCIL|JM Financial
+NSLNISP|NMDC Steel
+GRAVITA|Gravita India
+HOMEFIRST|Home First Finance Company India
+CANFINHOME|Can Fin Homes
+IRCON|Ircon International
+PCBL|PCBL Chemical
+TITAGARH|Titagarh Rail Systems
+IEX|Indian Energy Exchange
+WHIRLPOOL|Whirlpool of India
+ELECON|Elecon Engineering Company
+INOXWIND|Inox Wind
+FIRSTCRY|Brainbees Solutions
+LEMONTREE|Lemon Tree Hotels
+AAVAS|Aavas Financiers
+INDIAMART|Indiamart Intermesh
+RITES|RITES
+SWANCORP|Swan Corp
+JWL|Jupiter Wagons
+APTUS|Aptus Value Housing Finance India
+KEC|KEC International
+TARIL|Transformers and Rectifiers (India)
+OLECTRA|Olectra Greentech
+RAILTEL|Railtel Corporation of India
+BATAINDIA|Bata India
+JPPOWER|Jaiprakash Power Ventures
+BSOFT|Birlasoft
+JYOTHYLAB|Jyothy Labs
+MEDPLUS|Medplus Health Services
+RHIM|Rhi Magnesita India
+NCC|NCC
+TEJASNET|Tejas Networks
+EMBDL|Embassy Developments
+AFCONS|Afcons Infrastructure
+INTELLECT|Intellect Design Arena
+CLEAN|Clean Science and Technology
+RPOWER|Reliance Power
+GNFC|Gujarat Narmada Valley Fertilizers and Chemicals
+SONATSOFTW|Sonata Software
+OLAELEC|Ola Electric Mobility

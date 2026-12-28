@@ -1,5 +1,6 @@
 import * as React from "react"
 import { Link, useLocation } from "react-router-dom"
+import { useUser } from "@clerk/clerk-react"
 import {
   BarChart3, CalendarDays, ChevronRight, Clock, Gauge, GraduationCap, Handshake, LayoutGrid, LineChart, PenLine, Radio,
   ScanSearch, Stethoscope, Table2, Target, TrendingUp, Users,
@@ -53,6 +54,8 @@ export function CommandCenterNav() {
   const current = new URLSearchParams(search).get("view")
   // A stock page lives under Coverage, as it did under the old tab bar.
   const onStock = pathname.startsWith("/command-center/stock/")
+  const { isLoaded, isSignedIn } = useUser()
+  const openLearn = isLoaded && !isSignedIn     // Learn is the one view with a public page
 
   return (
     <SidebarGroup>
@@ -60,10 +63,11 @@ export function CommandCenterNav() {
       <SidebarGroupContent>
         <SidebarMenu>
           {COMMAND_CENTER.map((item) => {
-            const active = onStock
+            const isPublic = openLearn && item.view === "learn"
+            const active = isPublic ? onPath(pathname, "/learn") : onStock
               ? item.view === "board"
               : pathname === "/command-center" && (current ?? null) === item.view
-            const url = item.view ? `/command-center?view=${item.view}` : "/command-center"
+            const url = isPublic ? "/learn" : item.view ? `/command-center?view=${item.view}` : "/command-center"
             return (
               <SidebarMenuItem key={item.title}>
                 <SidebarMenuButton asChild isActive={active}>

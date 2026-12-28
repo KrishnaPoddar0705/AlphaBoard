@@ -90,7 +90,7 @@ export const DESTINATIONS: Destination[] = [...VIEW_DESTINATIONS, ...ROUTE_DESTI
 export const NOT_VOICE_ROUTES = [
   '/login/*', '/sign-up/*', '/auth/callback', '/', '/index.html', '*',
   '/stock/:ticker', '/stock/:ticker/community', '/stock/:ticker/community/:postId', '/stock/:ticker/financials',
-  '/command-center/stock/:ticker', '/analyst/:id/performance', '/forecast/:symbol',
+  '/command-center/stock/:ticker', '/analyst/:id/performance', '/forecast/:symbol', '/learn/:symbol?',
   '/research/chat', '/research/chat/:conversationId', '/research/:id',
   // Reached as cc:* destinations above (the route itself is /command-center).
   '/command-center',

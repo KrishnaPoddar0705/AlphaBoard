@@ -6,21 +6,25 @@ POST /api/learn/run answers 202 and the work runs on a small pool; the frontend 
 GET /api/learn/map/{symbol}. Jobs live in process -- the backend is one always-on
 machine (CLAUDE.md) -- and finished maps are also written to `learn_maps` with the
 caller's own token, so they survive a deploy and every signed-in user shares them.
-A map is reused for 7 days; "Rebuild" forces a fresh one.
+A map older than 7 days is still served at once, and a fresh one is built behind it;
+"Rebuild" forces a fresh one. The BSE 500 is built ahead of time (seed.py), and anyone can
+read one of those through the public routes, which never start a build.
 
 Without the table (migration not run yet) Learn still works from memory alone.
 """
 import math
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 import httpx
 from fastapi import HTTPException
 
 from ..db import key as _RAW_KEY, url as _RAW_URL
-from . import engine, resolve
+from . import engine, resolve, seed, store
 
 APIKEY = (_RAW_KEY or "").strip()
 SUPABASE_URL = (_RAW_URL or "").strip().rstrip("/")
@@ -30,6 +34,11 @@ _http = httpx.Client(timeout=10)
 _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="learn")
 _jobs: Dict[str, Dict[str, Any]] = {}
 _lock = threading.Lock()
+_refreshing: set = set()
+_index: Dict[str, Any] = {"at": 0.0, "rows": []}
+INDEX_TTL = 600
+BSE500 = Path(__file__).with_name("bse500.txt")
+_open: Optional[frozenset] = None
 
 
 def _clean(o: Any) -> Any:
@@ -90,6 +99,54 @@ def _work(symbol: str, query: str, listing: Dict[str, Any], token: str, user_id:
         job.update(status="failed", error=msg)
 
 
+def _refresh(symbol: str, query: str, listing: Dict[str, Any], token: str, user_id: str, old: Dict[str, Any]) -> None:
+    """Replace a stale map in the background. The old one stays when the new one is worse."""
+    with _lock:
+        if symbol in _refreshing:
+            return
+        _refreshing.add(symbol)
+
+    def work() -> None:
+        try:
+            m = _clean(engine.run(query, listing))
+            if (old.get("pnl") or {}).get("source_url") and not m["pnl"]["source_url"]:
+                print(f"[learn] refresh {symbol}: Screener did not answer, kept the old map")
+                return
+            _store(symbol, query, m, token, user_id)
+        except Exception as e:
+            print(f"[learn] refresh {symbol} failed: {type(e).__name__}: {e}")
+        finally:
+            with _lock:
+                _refreshing.discard(symbol)
+
+    _pool.submit(work)
+
+
+def _public_symbols() -> frozenset:
+    """The BSE 500 only. Other stored maps exist because a user looked that company up, and
+    listing them would show the world what our users are researching."""
+    global _open
+    if _open is None:
+        _open = frozenset(seed.listing_for(*row)["symbol"] for row in seed.read_list(BSE500))
+    return _open
+
+
+def public_index() -> List[Dict[str, Any]]:
+    """Every BSE 500 company with a stored map: symbol, name and sector."""
+    if time.time() - _index["at"] > INDEX_TTL:
+        rows = store.index()
+        if rows is not None:
+            _index.update(at=time.time(), rows=[r for r in rows if r["symbol"] in _public_symbols()])
+    return _index["rows"]
+
+
+def public_map(symbol: str) -> Dict[str, Any]:
+    m = store.load(symbol) if symbol in _public_symbols() else None
+    if not m:
+        raise HTTPException(status_code=404, detail="There is no public map for that company yet.")
+    return m
+
+
 def start(query: str, token: str, user_id: str, force: bool = False) -> Dict[str, Any]:
     listing = resolve.listing(query)
     if not listing:
@@ -103,10 +160,10 @@ def start(query: str, token: str, user_id: str, force: bool = False) -> Dict[str
             return {"symbol": symbol, **_public(job)}
     if not force:
         stored = _load(symbol, token)
-        if _fresh(stored):
-            with _lock:
-                _jobs[symbol] = {"status": "ready", "map": stored, "progress": None, "error": None}
-            return {"symbol": symbol, **_public(_jobs[symbol])}
+        if stored and stored.get("version") == engine.VERSION:
+            if not _fresh(stored):
+                _refresh(symbol, query, listing, token, user_id, stored)
+            return {"symbol": symbol, "status": "ready", "map": stored, "progress": None, "error": None}
     with _lock:
         if (_jobs.get(symbol) or {}).get("status") == "running":
             return {"symbol": symbol, **_public(_jobs[symbol])}
@@ -123,8 +180,7 @@ def get(symbol: str, token: str) -> Dict[str, Any]:
         return {"symbol": symbol, **_public(job)}
     stored = _load(symbol, token)
     if stored:
-        _jobs[symbol] = {"status": "ready", "map": stored, "progress": None, "error": None}
-        return {"symbol": symbol, **_public(_jobs[symbol])}
+        return {"symbol": symbol, "status": "ready", "map": stored, "progress": None, "error": None}
     raise HTTPException(status_code=404, detail="No map for that stock yet.")
 
 
