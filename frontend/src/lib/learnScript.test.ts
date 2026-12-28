@@ -25,12 +25,12 @@ describe('the loading screen', () => {
   })
   it('puts one station up at a time and has them all standing when the chapter ends', () => {
     expect([0, CHAIN.from, 0.5, CHAIN.to, 1].map((s) => stationsAt(s, 6))).toEqual([0, 1, 3, 6, 6])
-    expect([0, 0.3, 0.8, 0.95].map(chapterAt)).toEqual([0, 1, 2, 3])
+    expect([0, 0.3, 0.85, 0.95].map(chapterAt)).toEqual([0, 1, 2, 3])
   })
   it('follows the running step when the build is real', () => {
     const steps = [{ key: 'facts', label: 'Read', status: 'done' }, { key: 'model', label: 'Map', status: 'running' }] as Step[]
-    expect(liveShare(steps)).toBe(0.3)
-    expect(stepEnd(0.3)).toBe(0.78)
+    expect(liveShare(steps)).toBe(0.24)
+    expect(stepEnd(0.24)).toBe(0.84)
     expect(liveBeat(steps).tag).toBe('Map')
   })
 })

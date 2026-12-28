@@ -4,7 +4,7 @@ import type { Item } from './motifs/build'
 import type { StationArt as Art } from './stations'
 
 /** How long a station takes to go up: the plinth, then its parts back to front. */
-const BUILD_MS = 850
+const BUILD_MS = 1700
 
 /**
  * One station: plinth, its plate and screws, then the machine's items back to front, then

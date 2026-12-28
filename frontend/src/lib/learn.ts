@@ -111,11 +111,8 @@ export async function loadPublicMap(symbol: string): Promise<LearnMap> {
 
 // -- the loading screen for a map that is already stored ---------------------------
 
-/** The longest a stored map waits. One that was built faster takes the time it took. */
-export const REPLAY_MAX_S = 18
-
-export const replaySeconds = (map: Pick<LearnMap, 'duration_s'>) =>
-  map.duration_s > 0 ? Math.min(REPLAY_MAX_S, map.duration_s) : REPLAY_MAX_S
+/** How long the loading screen of a stored map plays, in seconds: long enough to read it. */
+export const REPLAY_S = 30
 
 /** ₹ Cr and % formatting shared by the canvases. */
 export const fmtPct = (v: number | null | undefined, d = 1) => (v == null ? '–' : `${v.toFixed(d)}%`)

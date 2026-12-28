@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { replaySeconds, type LearnMap } from '@/lib/learn'
+import { REPLAY_S, type LearnMap } from '@/lib/learn'
 
 const KEY = 'learn:opened'
 const opened = (): string[] => {
@@ -7,8 +7,8 @@ const opened = (): string[] => {
 }
 
 /**
- * How far through the loading screen (0 to 1) a stored map is, which lasts as long as its
- * build took and never past REPLAY_MAX_S. Null when there is nothing left to show: the
+ * How far through the loading screen (0 to 1) a stored map is, which plays for
+ * REPLAY_S. Null when there is nothing left to show: the
  * build was watched live (`skip`), or this tab has already opened the map.
  */
 export function useReplay(map: LearnMap | null, skip = false): number | null {
@@ -19,7 +19,7 @@ export function useReplay(map: LearnMap | null, skip = false): number | null {
 
   useEffect(() => {
     if (!showing || !map || !id) return
-    const t0 = performance.now(), total = replaySeconds(map) * 1000
+    const t0 = performance.now(), total = REPLAY_S * 1000
     const t = window.setInterval(() => {
       const s = Math.min(1, (performance.now() - t0) / total)
       if (s === 1) {

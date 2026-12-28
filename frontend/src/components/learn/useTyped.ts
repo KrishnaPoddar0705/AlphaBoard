@@ -8,7 +8,7 @@ export function useTyped(text: string, seconds: number): string {
   useEffect(() => {
     if (still) return
     const t0 = performance.now()
-    const perSecond = Math.max(48, text.length / Math.max(seconds, 0.2))
+    const perSecond = Math.max(32, text.length / Math.max(seconds, 0.2))
     const t = window.setInterval(() => {
       const n = Math.min(text.length, Math.floor(((performance.now() - t0) / 1000) * perSecond))
       setAt({ text, n })

@@ -26,20 +26,15 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); vi.useRealTimers() })
 
 describe('useReplay', () => {
-  it('holds a stored map back for 18 seconds at most', () => {
-    show(map('A.NS', 40))
-    wait(17_500); expect(box.textContent).toBe('wait')
-    wait(700); expect(box.textContent).toBe('')
-  })
-  it('takes the build time when that was shorter', () => {
+  it('plays for 30 seconds, however fast the map was built', () => {
     show(map('A.NS', 10))
-    wait(9_500); expect(box.textContent).toBe('wait')
+    wait(29_500); expect(box.textContent).toBe('wait')
     wait(700); expect(box.textContent).toBe('')
   })
   it('starts over for the next company, and not for one already opened', () => {
-    show(map('A.NS', 10)); wait(10_200)
+    show(map('A.NS', 10)); wait(30_200)
     show(map('B.NS', 10)); expect(box.textContent).toBe('wait')
-    wait(10_200); expect(box.textContent).toBe('')
+    wait(30_200); expect(box.textContent).toBe('')
     show(map('A.NS', 10)); expect(box.textContent).toBe('')
   })
   it('is skipped when the build was watched live', () => {

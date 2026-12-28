@@ -135,8 +135,10 @@ at once and rebuilt behind it. The BSE 500 (`learn/bse500.txt`) is built ahead o
 `python -m app.learn.seed build app/learn/bse500.txt OUT_DIR`, then `... seed upload OUT_DIR`, and is public with
 no sign-in at `/learn` and `/learn/:symbol` (`GET /api/learn/public*`: stored maps only, never a build; other
 stored maps stay private because they show what users looked up). A stored map still plays the loading screen
-(`useReplay.ts`, `LearnProgress.tsx`; what it types and when is `lib/learnScript.ts`) for as long as its build took, 18 s at
-most, once per tab. Company logos are our own files in `frontend/public/logos`, fetched by `scripts/learn_logos.py` (which
+(`useReplay.ts`, `LearnProgress.tsx`; what it types and when is `lib/learnScript.ts`) for 30 s
+(`REPLAY_S`), once per tab. The public search offers "Build a new teardown" (`BuildNew.tsx`) for any other company, which needs
+a sign-in and then opens the builder on it. Company logos are our own files in `frontend/public/logos`, fetched by `scripts/learn_logos.py`
+from each company's own site, never from another site's logo collection (which
 also writes `src/data/learnLogos.json`); a company without one shows its initials.
 
 Command Center > Forecast (`?view=forecast&s=SYMBOL`, public teaser at `/forecast/:symbol`) checks

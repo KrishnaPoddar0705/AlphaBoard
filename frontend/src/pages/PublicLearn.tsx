@@ -1,6 +1,7 @@
 import { useUser } from '@clerk/clerk-react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useParams } from 'react-router-dom'
+import BuildNew from '@/components/learn/BuildNew'
 import CategoryMenu from '@/components/learn/CategoryMenu'
 import CompanyDrift from '@/components/learn/CompanyDrift'
 import CompanyFinder from '@/components/learn/CompanyFinder'
@@ -35,6 +36,7 @@ function Company({ symbol }: { symbol: string }) {
     <div className="iso flex flex-col gap-4 pb-16" data-theme="paper">
       <Link to="/learn" className="inline-flex min-h-11 items-center self-start font-mono text-xs text-[#4A463D] underline-offset-4 hover:underline">← All companies</Link>
       {q.isError && <Note>{(q.error as Error).message}</Note>}
+      {q.isError && <div className="max-w-xl overflow-hidden rounded-xl border border-[#D7D0C2] bg-[#FFFDF7]"><BuildNew query={symbol} /></div>}
       {q.isPending && <Waiting />}
       {map && (replay !== null ? <LearnProgress map={map} share={replay} /> : <LearnReport map={map} />)}
       {map && replay === null && <p className="text-[12px] leading-snug text-[#6F6A60]">Research, not investment advice. Cost buckets are filed figures; the split within them is an AI estimate.</p>}
@@ -49,7 +51,7 @@ function Companies() {
   const q = useQuery({ queryKey: ['learn-public'], queryFn: loadPublicIndex, retry: 1, staleTime: 300_000 })
   const companies = q.data ?? []
   return (
-    <div className="flex min-h-[calc(100dvh-9rem)] flex-col items-center gap-6 pb-10 pt-[24vh]">
+    <div className="flex min-h-[calc(100dvh-9rem)] flex-col items-center gap-6 pb-10 pt-[12vh]">
       <h1 className="sr-only">Learn: any BSE 500 company's supply chain, costs and what moves its profit</h1>
       <CompanyFinder companies={companies} to={href} />
       {q.isError && <Note>{(q.error as Error).message}</Note>}

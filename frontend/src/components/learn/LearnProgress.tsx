@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { fmtPct, replaySeconds, type LearnMap, type Step } from '@/lib/learn'
+import { fmtPct, REPLAY_S, type LearnMap, type Step } from '@/lib/learn'
 import { ANY_CHAIN, CHAIN, CHAPTERS, chapterAt, liveBeat, script, stationsAt, type Beat } from '@/lib/learnScript'
 import { isLender, unexplained } from '@/lib/learnWhatIf'
 import './iso/iso.css'
@@ -28,7 +28,7 @@ export default function LearnProgress(props: { map: LearnMap; share: number } | 
   const beats = useMemo(() => (map ? script(map) : []), [map])
   const at = beats.reduce((n, b, i) => (share >= b.from ? i : n), 0)
   const beat = beats[at] ?? liveBeat(steps ?? [])
-  const seconds = map ? (beat.to - beat.from) * replaySeconds(map) : 1.5
+  const seconds = map ? (beat.to - beat.from) * REPLAY_S : 1.5
   const chapter = chapterAt(share)
   const built = stationsAt(share, stages.length)
 
