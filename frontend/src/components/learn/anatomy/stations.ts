@@ -26,7 +26,8 @@ export interface StationArt {
   id: string; index: number; kind: StageKind; motif: Motif
   plinth: Part; plate: { paths: SolidPaths; rules: string; groove: string; screws: string; screwDots: Flat[] }
   items: Item[]; smoke: Flat[]
-  anchor: Flat          // screen point under the plinth's front edge, for the label tick
+  anchor: Flat          // on the bench's front edge, below the station: where its label line starts
+  footprint: string     // the plinth's outline on the bench, drawn while the station is still to come
   /** Screen box round the plinth and everything on it: the close-up's viewBox. */
   box: [number, number, number, number]
 }
@@ -35,6 +36,9 @@ export interface BenchArt {
   ruler: { paths: SolidPaths; minor: string; major: string }
   belts: { paths: SolidPaths; flow: string; rails: string; rollers: Flat[] }[]
   stations: StationArt[]
+  /** Top and height of what is drawn, so the figure takes no more room than it needs. */
+  crop: { y: number; h: number }
+  pitch: number         // screen distance between two stations
 }
 
 export function buildBench(stages: Stage[]): BenchArt {
@@ -46,7 +50,7 @@ export function buildBench(stages: Stage[]): BenchArt {
   const P = fitProjection(
     [[fx, benchPlan.y, 0], [fx + fitW, benchPlan.y + benchPlan.d, 0],
      [fx, benchPlan.y, 64], [fx + fitW, benchPlan.y, 64], [fx, benchPlan.y + benchPlan.d, -8], [fx + fitW, benchPlan.y + benchPlan.d, -8]],
-    VIEW.w, VIEW.h, { pad: 22, azimuth: 74, elevation: 30 },
+    VIEW.w, VIEW.h, { pad: 14, azimuth: 80, elevation: 30 },
   )
   const at = (p: Point3) => depthOf(p, P)
 
@@ -90,7 +94,8 @@ export function buildBench(stages: Stage[]): BenchArt {
         screwDots: screwsAt.map(([sx, sy]) => iso([sx, sy, z0], P)),
       },
       items: built.items, smoke: built.smoke,
-      anchor: iso([x + PLINTH.w / 2, y + PLINTH.d, BENCH_Z], P),
+      anchor: iso([x + PLINTH.w / 2, benchPlan.y + benchPlan.d, 0], P),
+      footprint: planOutline(plan, BENCH_Z, P),
       box: screenBox(built.items, [[x, y, BENCH_Z], [x + PLINTH.w, y, BENCH_Z], [x, y + PLINTH.d, BENCH_Z], [x + PLINTH.w, y + PLINTH.d, BENCH_Z]].map((p) => iso(p as Point3, P))),
     }
   })
@@ -106,7 +111,10 @@ export function buildBench(stages: Stage[]): BenchArt {
     return { paths, flow, rails, rollers }
   })
 
-  return { P, bench, feet, ruler, belts, stations }
+  const top = Math.min(...stations.map((s) => s.box[1]), iso([benchPlan.x, benchPlan.y, BENCH_Z], P)[1], iso([benchPlan.x + benchPlan.w, benchPlan.y, BENCH_Z], P)[1])
+  const bottom = Math.max(...stations.map((s) => s.anchor[1])) + 26
+  const pitch = iso([PITCH, 0, 0], P)[0] - iso([0, 0, 0], P)[0]
+  return { P, bench, feet, ruler, belts, stations, crop: { y: top, h: bottom - top }, pitch }
 }
 
 /** The screen box of a station: its plinth corners and every point its items draw through. */

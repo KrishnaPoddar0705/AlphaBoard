@@ -11,8 +11,8 @@ const map = (symbol: string, duration_s: number) =>
   ({ symbol, duration_s, generated_at: '2026-12-28', pnl: { source_url: 'x' } }) as unknown as LearnMap
 
 let root: Root, box: HTMLElement
-/** Draws the first step's status, or nothing once the map may show. */
-function Probe({ m, skip }: { m: LearnMap | null; skip?: boolean }) { return <>{useReplay(m, skip)?.[0].status ?? ''}</> }
+/** Draws "wait" while the loading screen is up, and nothing once the map may show. */
+function Probe({ m, skip }: { m: LearnMap | null; skip?: boolean }) { return <>{useReplay(m, skip) === null ? '' : 'wait'}</> }
 const show = (m: LearnMap | null, skip?: boolean) => act(() => root.render(<Probe m={m} skip={skip} />))
 const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
 
@@ -28,17 +28,17 @@ afterEach(() => { act(() => root.unmount()); vi.useRealTimers() })
 describe('useReplay', () => {
   it('holds a stored map back for 18 seconds at most', () => {
     show(map('A.NS', 40))
-    wait(17_500); expect(box.textContent).toBe('done')
+    wait(17_500); expect(box.textContent).toBe('wait')
     wait(700); expect(box.textContent).toBe('')
   })
   it('takes the build time when that was shorter', () => {
     show(map('A.NS', 10))
-    wait(9_500); expect(box.textContent).toBe('done')
+    wait(9_500); expect(box.textContent).toBe('wait')
     wait(700); expect(box.textContent).toBe('')
   })
   it('starts over for the next company, and not for one already opened', () => {
     show(map('A.NS', 10)); wait(10_200)
-    show(map('B.NS', 10)); expect(box.textContent).toBe('running')
+    show(map('B.NS', 10)); expect(box.textContent).toBe('wait')
     wait(10_200); expect(box.textContent).toBe('')
     show(map('A.NS', 10)); expect(box.textContent).toBe('')
   })

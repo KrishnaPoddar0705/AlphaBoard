@@ -55,10 +55,10 @@ export default function LearnView() {
 
   return (
     <div className="iso flex flex-col gap-4 pb-16" data-theme="paper">
-      <LearnSearch busy={busy || job?.status === 'running' || !!replay} onSubmit={(q) => run(q)} compact={!!map && !replay} tall={!job && !error} />
+      <LearnSearch busy={busy || job?.status === 'running' || replay !== null} onSubmit={(q) => run(q)} compact={!!job && job.status !== 'failed'} tall={!job && !error} />
       {error && <p className="rounded-md border border-[#D9481C] bg-[#FFF4EC] px-3 py-2 font-mono text-xs text-[#A3370F]">{error}</p>}
       {job?.status === 'running' && <LearnProgress steps={job.progress ?? []} symbol={job.symbol} />}
-      {map && replay && <LearnProgress steps={replay} symbol={map.symbol} />}
+      {map && replay !== null && <LearnProgress map={map} share={replay} />}
       {job?.status === 'failed' && (
         <p className="rounded-md border border-[#D9481C] bg-[#FFF4EC] px-3 py-2 font-mono text-xs text-[#A3370F]">
           {job.error || 'The map could not be built.'}{' '}
@@ -66,7 +66,7 @@ export default function LearnView() {
         </p>
       )}
 
-      {map && !replay && <LearnReport map={map} onRebuild={() => run(map.symbol, true)} busy={busy} />}
+      {map && replay === null && <LearnReport map={map} onRebuild={() => run(map.symbol, true)} busy={busy} />}
     </div>
   )
 }

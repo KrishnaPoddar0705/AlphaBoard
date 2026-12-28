@@ -1,12 +1,14 @@
-import { useMemo, useState } from 'react'
 import { useUser } from '@clerk/clerk-react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useParams } from 'react-router-dom'
-import { Search } from 'lucide-react'
+import CategoryMenu from '@/components/learn/CategoryMenu'
+import CompanyDrift from '@/components/learn/CompanyDrift'
+import CompanyFinder from '@/components/learn/CompanyFinder'
 import LearnProgress from '@/components/learn/LearnProgress'
 import LearnReport from '@/components/learn/LearnReport'
+import '@/components/learn/learn.css'
 import { useReplay } from '@/components/learn/useReplay'
-import { loadPublicIndex, loadPublicMap, type LearnListing } from '@/lib/learn'
+import { loadPublicIndex, loadPublicMap } from '@/lib/learn'
 
 /** /learn and /learn/:symbol, open to anyone: every stored map, with no sign-in and no build. */
 export default function PublicLearn() {
@@ -34,56 +36,26 @@ function Company({ symbol }: { symbol: string }) {
       <Link to="/learn" className="inline-flex min-h-11 items-center self-start font-mono text-xs text-[#4A463D] underline-offset-4 hover:underline">← All companies</Link>
       {q.isError && <Note>{(q.error as Error).message}</Note>}
       {q.isPending && <Waiting />}
-      {map && (replay ? <LearnProgress steps={replay} symbol={map.symbol} /> : <LearnReport map={map} />)}
-      {map && !replay && <p className="text-[12px] leading-snug text-[#6F6A60]">Research, not investment advice. Cost buckets are filed figures; the split within them is an AI estimate.</p>}
+      {map && (replay !== null ? <LearnProgress map={map} share={replay} /> : <LearnReport map={map} />)}
+      {map && replay === null && <p className="text-[12px] leading-snug text-[#6F6A60]">Research, not investment advice. Cost buckets are filed figures; the split within them is an AI estimate.</p>}
     </div>
   )
 }
 
+const href = (symbol: string) => `/learn/${encodeURIComponent(symbol)}`
+
+/** The way in: one search bar, companies drifting past under it, and every sector behind a small menu. */
 function Companies() {
   const q = useQuery({ queryKey: ['learn-public'], queryFn: loadPublicIndex, retry: 1, staleTime: 300_000 })
-  const [text, setText] = useState('')
-  const groups = useMemo(() => {
-    const want = text.trim().toLowerCase()
-    const by = new Map<string, LearnListing[]>()
-    for (const c of q.data ?? []) {
-      if (want && !`${c.name ?? ''} ${c.symbol} ${c.sector ?? ''}`.toLowerCase().includes(want)) continue
-      const k = c.sector || 'Other'
-      by.set(k, [...(by.get(k) ?? []), c])
-    }
-    return [...by].sort(([a], [b]) => a.localeCompare(b))
-      .map(([k, rows]) => [k, rows.sort((a, b) => (a.name ?? a.symbol).localeCompare(b.name ?? b.symbol))] as const)
-  }, [q.data, text])
-
+  const companies = q.data ?? []
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-16">
-      <header>
-        <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#8A8476]">Industry → company → cost → raw material</p>
-        <h1 className="mt-1 font-mono text-xl font-semibold tracking-tight text-[#1C1B17]">Take a company apart.</h1>
-      </header>
-      <label className="flex min-h-11 items-center gap-2 rounded-full border border-[#D7D0C2] bg-[#FFFDF7] px-4 focus-within:border-[#1C1B17]">
-        <Search className="h-4 w-4 flex-none text-[#8B857A]" />
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Company, ticker or sector" aria-label="Filter companies"
-          className="min-w-0 flex-1 bg-transparent font-mono text-base text-[#1C1B17] placeholder:text-[#8B857A] focus:outline-none sm:text-sm" />
-      </label>
+    <div className="flex min-h-[calc(100dvh-9rem)] flex-col items-center gap-6 pb-10 pt-[24vh]">
+      <h1 className="sr-only">Learn: any BSE 500 company's supply chain, costs and what moves its profit</h1>
+      <CompanyFinder companies={companies} to={href} />
       {q.isError && <Note>{(q.error as Error).message}</Note>}
-      {q.isPending && <Waiting />}
-      {q.data && !groups.length && <p className="font-mono text-xs text-[#6F6A60]">{text ? `Nothing matches “${text.trim()}”.` : 'No companies are available yet.'}</p>}
-      {groups.map(([sector, rows]) => (
-        <section key={sector}>
-          <h2 className="border-b border-[#D7D0C2] pb-1 font-mono text-[11px] text-[#6F6A60]">{sector} · {rows.length}</h2>
-          <ul className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
-            {rows.map((c) => (
-              <li key={c.symbol}>
-                <Link to={`/learn/${encodeURIComponent(c.symbol)}`} className="flex min-h-11 items-center justify-between gap-3 border-b border-[#EFE9DA] text-sm text-[#1C1B17] hover:bg-[#F4EFE3]">
-                  <span className="truncate">{c.name ?? c.symbol}</span>
-                  <span className="flex-none font-mono text-[10.5px] text-[#8A8476]">{c.symbol.replace(/\.(NS|BO)$/, '')}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      {/* Room is kept for the pills, so the bar does not move when they arrive. */}
+      <div className="min-h-[92px] w-full max-w-4xl">{companies.length > 0 && <CompanyDrift companies={companies} to={href} />}</div>
+      {companies.length > 0 && <CategoryMenu companies={companies} to={href} />}
     </div>
   )
 }

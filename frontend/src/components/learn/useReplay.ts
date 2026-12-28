@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { replaySeconds, replaySteps, type LearnMap, type Step } from '@/lib/learn'
+import { replaySeconds, type LearnMap } from '@/lib/learn'
 
 const KEY = 'learn:opened'
 const opened = (): string[] => {
@@ -7,11 +7,11 @@ const opened = (): string[] => {
 }
 
 /**
- * Walks a stored map through the build checklist before it is shown, for as long as its
+ * How far through the loading screen (0 to 1) a stored map is, which lasts as long as its
  * build took and never past REPLAY_MAX_S. Null when there is nothing left to show: the
  * build was watched live (`skip`), or this tab has already opened the map.
  */
-export function useReplay(map: LearnMap | null, skip = false): Step[] | null {
+export function useReplay(map: LearnMap | null, skip = false): number | null {
   const id = map ? `${map.symbol}@${map.generated_at}` : null
   const [at, setAt] = useState<{ id: string; share: number } | null>(null)
   const share = at?.id === id ? at?.share ?? 0 : 0
@@ -32,5 +32,5 @@ export function useReplay(map: LearnMap | null, skip = false): Step[] | null {
     // The clock starts once per map; `share` ticking must not restart it.
   }, [showing, id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  return showing ? replaySteps(map, share) : null
+  return showing ? share : null
 }

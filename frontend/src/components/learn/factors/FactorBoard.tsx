@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { fmtPct, fmtSigned, type LearnMap } from '@/lib/learn'
-import { PlateCorners } from '../anatomy/AnatomyFigure'
+import { ebitdaMove, isTracked, marginMove, type Shocks } from '@/lib/learnWhatIf'
+import PlateCorners from '../PlateCorners'
 import { GROUP_INK } from '../teardown/sankey'
 import FactorCard from './FactorCard'
 import Dial from './Dial'
@@ -13,17 +14,16 @@ type Scenario = 'reset' | 'baseline' | 'up1' | 'down1'
  * EBITDA dials above. Weight is each input's share of the margin at risk from a
  * one-sigma year: the "degree and weight" of what moves this stock's bottom line.
  */
-export default function FactorBoard({ map }: { map: LearnMap }) {
-  const tracked = useMemo(() => map.inputs.filter((i) => i.proxy && i.stats).sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0)), [map])
-  const untracked = map.inputs.filter((i) => !i.proxy || !i.stats)
-  const [shock, setShock] = useState<Record<string, number>>({})
+export default function FactorBoard({ map, shock, onShock }: { map: LearnMap; shock: Shocks; onShock: (s: Shocks) => void }) {
+  const tracked = useMemo(() => map.inputs.filter(isTracked).sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0)), [map])
+  const untracked = map.inputs.filter((i) => !isTracked(i))
   const [focus, setFocus] = useState<string | null>(null)
 
   const opm = map.pnl.opm ?? 0
-  const delta = tracked.reduce((s, i) => s - ((shock[i.id] ?? 0) / 100) * i.cost_pct * (1 - i.pass_through), 0)
-  const ebitdaChg = opm > 0 ? (delta / opm) * 100 : 0
+  const delta = marginMove(tracked, shock)
+  const ebitdaChg = ebitdaMove(opm, delta) ?? 0
 
-  const apply = (sc: Scenario) => setShock(Object.fromEntries(tracked.map((i) => [i.id,
+  const apply = (sc: Scenario) => onShock(Object.fromEntries(tracked.map((i) => [i.id,
     sc === 'reset' ? 0
       : sc === 'baseline' ? Math.round(i.projection?.exp_chg_6m ?? 0)
       : Math.round((sc === 'up1' ? 1 : -1) * (i.stats?.vol_ann ?? 0))])))
@@ -31,7 +31,7 @@ export default function FactorBoard({ map }: { map: LearnMap }) {
   if (!tracked.length) {
     return (
       <section className="lr-plate">
-        <PlateCorners fig="Fig 3" title="Factor board" hint="" readout="no market-priced inputs" />
+        <PlateCorners fig="Fig 3" title="Factor board" readout="no market-priced inputs" />
         <p className="font-mono text-sm text-[#4A463D]">None of this company's costs track a traded price; its margin turns on wages, pricing power and volume instead.</p>
         <Untracked items={untracked.map((i) => i.name)} />
       </section>
@@ -40,7 +40,7 @@ export default function FactorBoard({ map }: { map: LearnMap }) {
 
   return (
     <section className="lr-plate" aria-label="Raw material factor board">
-      <PlateCorners fig="Fig 3" title="What moves the bottom line" hint="Drag a shock or pick a scenario"
+      <PlateCorners fig="Fig 3" title="What moves the bottom line"
         readout={`margin ${fmtPct(opm + delta)} · EBITDA ${fmtSigned(ebitdaChg)}`} />
 
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
@@ -50,7 +50,7 @@ export default function FactorBoard({ map }: { map: LearnMap }) {
           <div className="col-span-2 flex flex-wrap gap-1.5 font-mono text-[10.5px]">
             {([['baseline', '6m baseline'], ['up1', 'Costs +1σ'], ['down1', 'Costs −1σ'], ['reset', 'Reset']] as [Scenario, string][]).map(([k, t]) => (
               <button key={k} type="button" onClick={() => apply(k)}
-                className="rounded-sm border border-[#1C1B17] px-2 py-1 uppercase tracking-[0.08em] hover:bg-[#1C1B17] hover:text-[#F7F3E7]">{t}</button>
+                className="rounded-sm border border-[#1C1B17] px-2 py-1 hover:bg-[#1C1B17] hover:text-[#F7F3E7]">{t}</button>
             ))}
           </div>
         </div>
@@ -74,7 +74,7 @@ export default function FactorBoard({ map }: { map: LearnMap }) {
       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {tracked.map((i) => (
           <FactorCard key={i.id} input={i} stock={map.stock.history} shock={shock[i.id] ?? 0}
-            onShock={(v) => setShock((s) => ({ ...s, [i.id]: v }))} active={focus === i.id} onFocus={() => setFocus(i.id)} />
+            onShock={(v) => onShock({ ...shock, [i.id]: v })} active={focus === i.id} onFocus={() => setFocus(i.id)} />
         ))}
       </div>
       <Untracked items={untracked.map((i) => i.name)} />

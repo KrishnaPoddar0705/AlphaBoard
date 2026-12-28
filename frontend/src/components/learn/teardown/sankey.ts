@@ -1,96 +1,144 @@
 /**
- * Layout for Act 2: revenue split into cost buckets, buckets into inputs, inputs traced
- * back to the most basic raw material at the root of each input's chain.
+ * Layout for Fig 2: what the company sells makes its revenue, revenue splits into filed cost
+ * buckets and profit, buckets into the inputs it buys, and each input goes back to the raw
+ * material at the root of its chain.
  *
- * Every height is a true share of sales: a 15%-of-sales input is 15% of the column.
- * Pure: the map in, rectangles and ribbon paths out.
+ * Drawn at the container's own width in real pixels, so it never scrolls and text never
+ * shrinks. A node is [bar | label | bar]: ribbons run only between nodes, never under a
+ * label. Bar heights are true shares of sales; a small one gets a taller row, not a taller bar.
+ * Pure: the map and a width in, boxes and ribbon paths out.
  */
-import type { Input, LearnMap } from '@/lib/learn'
+import { fmtCr, fmtPct, type Input, type LearnMap } from '@/lib/learn'
+import { isLender, unexplained } from '@/lib/learnWhatIf'
 
-export const SK = { w: 1200, h: 600, top: 34, bottom: 18, node: 14, gap: 7 }
-const COLS = [30, 330, 650, 980]
+export const BAR = 6
+const GAP = 6, LINE = 14, CHAR = 6.7, BASE_H = 470
+/** Offerings, revenue, buckets, inputs, roots: each node's share of the width. Ribbons get the rest. */
+const WIDE = [0.17, 0.095, 0.15, 0.2, 0.15], MID = [0, 0.13, 0.2, 0.28, 0.2], NARROW = [0, 0, 0.38, 0.5, 0]
+const sharesFor = (width: number) => (width >= 900 ? WIDE : width >= 640 ? MID : NARROW)
 
-export type NodeKind = 'revenue' | 'bucket' | 'profit' | 'input' | 'root'
+export type NodeKind = 'offer' | 'revenue' | 'bucket' | 'profit' | 'rest' | 'input' | 'root'
 export interface SNode {
   id: string; col: number; kind: NodeKind; label: string; value: number
-  x: number; y: number; h: number; group?: string; estimated?: boolean; input?: Input
+  note?: string                 // shown in place of the value, when that is not a share of sales
+  x: number; w: number
+  top: number; slot: number     // the row the label sits in
+  y: number; h: number          // the bar, centred in its row
+  group?: string; estimated?: boolean; input?: Input
 }
 export interface SLink { id: string; from: string; to: string; value: number; d: string; w: number; group?: string }
+export interface Sankey { nodes: SNode[]; links: SLink[]; height: number; cols: { x: number; w: number }[] }
 
 export const GROUP_INK: Record<string, string> = {
   energy: '#D9481C', metals: '#3E63DD', agri: '#2F8F5B', fx: '#8A4FBF', rates: '#8A4FBF', none: '#9A9384',
 }
 
-// Nodes are positioned after the columns are known; they start at the origin.
-const at0 = { x: 0, y: 0, h: 0 }
+const at0 = { x: 0, w: 0, top: 0, slot: 0, y: 0, h: 0 }
 const rootKey = (s: string) => s.trim().toLowerCase().replace(/s$/, '')
 
-export function layout(map: LearnMap): { nodes: SNode[]; links: SLink[] } {
-  const opm = Math.max(map.pnl.opm ?? 0, 0)
+/** Lines a label takes when wrapped at whole words, as the browser will wrap it. */
+export function rowsOf(text: string, chars: number): number {
+  let rows = 1, at = 0
+  for (const w of text.split(' ')) {
+    if (at && at + 1 + w.length > chars) { rows++; at = 0 }
+    rows += Math.max(0, Math.ceil(w.length / Math.max(chars, 1)) - 1)      // a word longer than the line breaks
+    at += (at ? 1 : 0) + w.length
+  }
+  return rows
+}
+
+export function layout(map: LearnMap, width: number): Sankey {
+  const opm = map.pnl.opm ?? 0
   const buckets = map.buckets.filter((b) => (b.pct ?? 0) > 0)
   const nodes: SNode[] = []
   const links: Omit<SLink, 'd' | 'w'>[] = []
 
-  // Column 0: revenue. Column 1: buckets + operating profit (+ whatever the filing leaves).
-  const used = buckets.reduce((s, b) => s + (b.pct ?? 0), 0) + opm
-  const total = Math.max(100, used)
-  nodes.push({ ...at0, id: 'rev', col: 0, kind: 'revenue', label: 'Revenue', value: total })
-  for (const b of buckets) {
-    nodes.push({ ...at0, id: `b:${b.id}`, col: 1, kind: 'bucket', label: b.label, value: b.pct ?? 0, estimated: b.estimated })
-    links.push({ id: `rev>${b.id}`, from: 'rev', to: `b:${b.id}`, value: b.pct ?? 0 })
-  }
-  if (opm > 0) {
-    nodes.push({ ...at0, id: 'profit', col: 1, kind: 'profit', label: 'Operating profit', value: opm, estimated: map.pnl.opm_estimated })
-    links.push({ id: 'rev>profit', from: 'rev', to: 'profit', value: opm })
-  }
+  // What the filing's buckets and margin leave over. For a lender that is the interest it pays:
+  // Screener's financing margin is after interest, but its expense split does not list it.
+  const spent = buckets.reduce((s, b) => s + (b.pct ?? 0), 0)
+  const rest = unexplained(map)
+  const showRest = rest > 3
+  const total = Math.max(100, spent + Math.max(opm, 0) + (showRest ? rest : 0))
 
-  // Column 2: inputs, grouped under their bucket. Column 3: roots, merged by name.
+  const sold = map.offerings.filter((o) => o.share > 0).map((o) => ({ label: o.name, share: o.share }))
+  const named = sold.reduce((s, o) => s + o.share, 0)
+  if (sold.length && named < 97) sold.push({ label: 'Everything else', share: 100 - named })
+  const all = Math.max(100, named)
+  sold.forEach((o, i) => {
+    const value = (o.share / all) * total
+    nodes.push({ ...at0, id: `o:${i}`, col: 0, kind: 'offer', label: o.label, value, note: fmtPct(o.share, 0), estimated: true })
+    links.push({ id: `o:${i}>rev`, from: `o:${i}`, to: 'rev', value })
+  })
+  nodes.push({ ...at0, id: 'rev', col: 1, kind: 'revenue', label: 'Revenue', value: total, note: map.pnl.revenue ? fmtCr(map.pnl.revenue).replace(/ /g, '\u00a0') : '100%' })
+  const side = (id: string, kind: NodeKind, label: string, value: number, estimated = false) => {
+    nodes.push({ ...at0, id, col: 2, kind, label, value, estimated })
+    links.push({ id: `rev>${id}`, from: 'rev', to: id, value })
+  }
+  for (const b of buckets) side(`b:${b.id}`, 'bucket', b.label, b.pct ?? 0, b.estimated)
+  if (showRest) side('rest', 'rest', isLender(map) ? 'Interest and other, not itemised' : 'Not itemised in the filing', rest)
+  if (opm > 0) side('profit', 'profit', 'Operating profit', opm, map.pnl.opm_estimated)
+
   const roots = new Map<string, SNode>()
   for (const b of buckets) {
     for (const i of map.inputs.filter((x) => x.bucket === b.id && x.cost_pct > 0)) {
       const group = i.proxy?.group ?? 'none'
-      nodes.push({ ...at0, id: `i:${i.id}`, col: 2, kind: 'input', label: i.name, value: i.cost_pct, group, estimated: true, input: i })
+      nodes.push({ ...at0, id: `i:${i.id}`, col: 3, kind: 'input', label: i.name, value: i.cost_pct, group, estimated: true, input: i })
       links.push({ id: `${b.id}>${i.id}`, from: `b:${b.id}`, to: `i:${i.id}`, value: i.cost_pct, group })
       const name = i.chain[0] || i.name
       const key = rootKey(name)
-      const r: SNode = roots.get(key) ?? { ...at0, id: `r:${key}`, col: 3, kind: 'root', label: name, value: 0, group }
+      const r: SNode = roots.get(key) ?? { ...at0, id: `r:${key}`, col: 4, kind: 'root', label: name, value: 0, group }
       r.value += i.cost_pct
       if (group !== 'none') r.group = group
       roots.set(key, r)
       links.push({ id: `${i.id}>${key}`, from: `i:${i.id}`, to: r.id, value: i.cost_pct, group })
     }
   }
-  nodes.push(...[...roots.values()].sort((a, b) => b.value - a.value))
+  // Roots follow the order of the inputs above them, so ribbons cross as little as possible.
+  nodes.push(...roots.values())
 
-  // Stack each column top-down; one scale for the whole figure so widths compare.
-  const perCol = [0, 1, 2, 3].map((c) => nodes.filter((n) => n.col === c))
-  const tallest = Math.max(...perCol.map((ns) => ns.length))
-  const k = (SK.h - SK.top - SK.bottom - (tallest - 1) * SK.gap - tallest * 4) / total
+  const share = sharesFor(width)
+  const live = share.filter((s) => s > 0).length
+  const run = (width * (1 - share.reduce((a, b) => a + b, 0))) / Math.max(live - 1, 1)
+  let x = 0
+  const cols = share.map((s) => { const c = { x, w: s * width }; if (s > 0) x += c.w + run; return c })
+
+  const shown = nodes.filter((n) => cols[n.col].w > 0)
+  const perCol = cols.map((_, c) => shown.filter((n) => n.col === c))
+  const most = Math.max(...perCol.map((ns) => ns.length))
+  const k = (BASE_H - (most - 1) * GAP) / total
+  const rowFor = (n: SNode) => {
+    const chars = Math.floor((cols[n.col].w - BAR * 2 - 12) / CHAR)
+    return Math.max(n.value * k, rowsOf(`${n.label} ${n.note ?? fmtPct(n.value)}`, chars) * LINE + 3)
+  }
+  const span = (ns: SNode[]) => ns.reduce((s, n) => s + rowFor(n), 0) + Math.max(ns.length - 1, 0) * GAP
+  const height = Math.max(...perCol.map(span))
   perCol.forEach((ns, c) => {
-    // A tiny input still gets a row tall enough for its label; its bar stays true to scale.
-    const slot = (n: SNode) => Math.max(n.value * k, n.col >= 2 ? 13 : 1.5)
-    const span = ns.reduce((s, n) => s + slot(n), 0) + (ns.length - 1) * SK.gap
-    let y = SK.top + Math.max(0, (SK.h - SK.top - SK.bottom - span) / 2)
+    let y = (height - span(ns)) / 2
     for (const n of ns) {
-      n.x = COLS[c]; n.y = y; n.h = Math.max(n.value * k, 1.5)
-      y += slot(n) + SK.gap
+      n.x = cols[c].x; n.w = cols[c].w; n.top = y; n.slot = rowFor(n)
+      n.h = Math.max(n.value * k, 1.5); n.y = y + (n.slot - n.h) / 2
+      y += n.slot + GAP
     }
   })
 
-  // Ribbons leave and enter each node stacked in link order.
-  const byId = new Map(nodes.map((n) => [n.id, n]))
+  // Ribbons leave and enter each bar stacked in link order.
+  const byId = new Map(shown.map((n) => [n.id, n]))
   const outAt = new Map<string, number>(), inAt = new Map<string, number>()
-  const out: SLink[] = links.map((l) => {
-    const a = byId.get(l.from)!, b = byId.get(l.to)!
+  const out = links.flatMap((l): SLink[] => {
+    const a = byId.get(l.from), b = byId.get(l.to)
+    if (!a || !b) return []
     const w = Math.max(l.value * k, 1)
-    const y0 = a.y + (outAt.get(a.id) ?? 0) + w / 2
-    const y1 = b.y + (inAt.get(b.id) ?? 0) + w / 2
+    const y0 = a.y + (outAt.get(a.id) ?? 0) + w / 2, y1 = b.y + (inAt.get(b.id) ?? 0) + w / 2
     outAt.set(a.id, (outAt.get(a.id) ?? 0) + w)
     inAt.set(b.id, (inAt.get(b.id) ?? 0) + w)
-    const x0 = a.x + SK.node, x1 = b.x, mx = (x0 + x1) / 2
-    return { ...l, w, d: `M${x0} ${y0.toFixed(1)}C${mx} ${y0.toFixed(1)} ${mx} ${y1.toFixed(1)} ${x1} ${y1.toFixed(1)}` }
+    // A filled shape, not a thick stroke: a stroke wider than its run is long flares at the ends.
+    const x0 = (a.x + a.w).toFixed(1), x1 = b.x.toFixed(1), mx = ((a.x + a.w + b.x) / 2).toFixed(1)
+    const at = (y: number, side: number) => (y + (side * w) / 2).toFixed(1)
+    const d = `M${x0} ${at(y0, -1)}C${mx} ${at(y0, -1)} ${mx} ${at(y1, -1)} ${x1} ${at(y1, -1)}`
+      + `L${x1} ${at(y1, 1)}C${mx} ${at(y1, 1)} ${mx} ${at(y0, 1)} ${x0} ${at(y0, 1)}Z`
+    return [{ ...l, w, d }]
   })
-  return { nodes, links: out }
+  return { nodes: shown, links: out, height, cols }
 }
 
 /** Every node and link upstream and downstream of `id`: what the isolate highlights. */

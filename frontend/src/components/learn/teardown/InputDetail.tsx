@@ -10,14 +10,14 @@ export default function InputDetail({ input, map }: { input: Input; map: LearnMa
   const steps = [...input.chain, map.name.replace(/ Ltd\.?$| Limited$/i, '')]
   const bucket = map.buckets.find((b) => b.id === input.bucket)
   return (
-    <aside key={input.id} className="lr-fade flex flex-col gap-3 text-[#1C1B17]">
-      <div>
+    <aside key={input.id} className="lr-fade mt-4 grid items-start gap-x-6 gap-y-3 border-t border-[#D7D0C2] pt-4 text-[#1C1B17] md:grid-cols-2 lg:grid-cols-3">
+      <div className="md:col-span-full">
         <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#8A8476]">Input · {bucket?.label}</p>
         <h3 className="font-mono text-base font-semibold">{input.name}</h3>
       </div>
 
       {/* The chain as an exploded rail: each step a part, the last one lit. */}
-      <svg viewBox={`0 0 300 ${steps.length * 34 + 6}`} className="w-full" aria-label={`Supply chain: ${steps.join(' to ')}`}>
+      <svg viewBox={`0 0 300 ${steps.length * 34 + 6}`} className="w-full max-w-sm" aria-label={`Supply chain: ${steps.join(' to ')}`}>
         <line x1={14} y1={14} x2={14} y2={(steps.length - 1) * 34 + 14} stroke="#B3AC9B" strokeDasharray="2 4" className="lr-rail" />
         {steps.map((s, i) => {
           const last = i === steps.length - 1
@@ -42,21 +42,23 @@ export default function InputDetail({ input, map }: { input: Input; map: LearnMa
         <Cell k="Market proxy" v={input.proxy?.name ?? 'none'} />
       </dl>
 
-      <div className="font-mono text-[10.5px]">
+      <div className="flex flex-col gap-3 font-mono text-[10.5px]">
+       <div>
         <div className="mb-1 flex justify-between text-[#8A8476]"><span>PASSED TO CUSTOMERS</span><span className="tabular-nums text-[#1C1B17]">{Math.round(input.pass_through * 100)}%</span></div>
         <div className="flex h-2 border border-[#1C1B17]">
           <div className="h-full bg-[#2F8F5B]" style={{ width: `${input.pass_through * 100}%` }} />
           <div className="h-full flex-1 bg-[repeating-linear-gradient(135deg,#D9481C_0_2px,transparent_2px_5px)]" />
         </div>
         <p className="mt-1 text-[#8A8476]">hatched = the share the company absorbs</p>
-      </div>
+       </div>
 
       {input.drivers.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {input.drivers.map((d) => <span key={d} className="rounded-sm border border-[#D7D0C2] px-1.5 py-0.5 font-mono text-[10.5px]">{d}</span>)}
         </div>
       )}
-      <p className="font-mono text-[10px] text-[#8A8476]">Split within the bucket, chain and pass-through are model estimates; the bucket itself is {bucket?.estimated ? 'estimated' : 'filed'}.</p>
+      </div>
+      <p className="font-mono text-[10px] md:col-span-full text-[#8A8476]">Split within the bucket, chain and pass-through are model estimates; the bucket itself is {bucket?.estimated ? 'estimated' : 'filed'}.</p>
     </aside>
   )
 }

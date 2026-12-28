@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import type { LearnMap } from '@/lib/learn'
+import type { Shocks } from '@/lib/learnWhatIf'
 import './iso/iso.css'
 import './learn.css'
 import LearnHeader from './LearnHeader'
@@ -8,8 +9,8 @@ import TeardownFigure from './teardown/TeardownFigure'
 import FactorBoard from './factors/FactorBoard'
 
 const ACTS = [
-  { key: 'anatomy', n: '01', title: 'Anatomy', sub: 'the industry and where it sits' },
-  { key: 'teardown', n: '02', title: 'Teardown', sub: 'every rupee of cost, to the raw material' },
+  { key: 'anatomy', n: '01', title: 'Industry', sub: 'the supply chain and who is in it' },
+  { key: 'teardown', n: '02', title: 'Company', sub: 'what it sells, spends and depends on' },
   { key: 'factors', n: '03', title: 'Factors', sub: 'what moves the margin, and by how much' },
 ] as const
 type Act = (typeof ACTS)[number]['key']
@@ -17,6 +18,7 @@ type Act = (typeof ACTS)[number]['key']
 /** One finished map: who the company is, then the three acts. Shared by the app and the public page. */
 export default function LearnReport({ map, onRebuild, busy = false }: { map: LearnMap; onRebuild?: () => void; busy?: boolean }) {
   const [act, setAct] = useState<Act>('anatomy')
+  const [shock, setShock] = useState<Shocks>({})      // Fig 3's sliders; a card in Fig 2 can set them
   const refs = useRef<Record<string, HTMLDivElement | null>>({})
   const go = (k: Act) => {
     setAct(k)
@@ -37,8 +39,8 @@ export default function LearnReport({ map, onRebuild, busy = false }: { map: Lea
         ))}
       </nav>
       <div ref={(el) => { refs.current.anatomy = el }} className={`scroll-mt-20 ${act === 'anatomy' ? '' : 'hidden md:block'}`}><AnatomyFigure map={map} /></div>
-      <div ref={(el) => { refs.current.teardown = el }} className={`scroll-mt-20 ${act === 'teardown' ? '' : 'hidden md:block'}`}><TeardownFigure map={map} /></div>
-      <div ref={(el) => { refs.current.factors = el }} className={`scroll-mt-20 ${act === 'factors' ? '' : 'hidden md:block'}`}><FactorBoard map={map} /></div>
+      <div ref={(el) => { refs.current.teardown = el }} className={`scroll-mt-20 ${act === 'teardown' ? '' : 'hidden md:block'}`}><TeardownFigure map={map} onTry={(w) => { setShock(w.shocks); go('factors') }} /></div>
+      <div ref={(el) => { refs.current.factors = el }} className={`scroll-mt-20 ${act === 'factors' ? '' : 'hidden md:block'}`}><FactorBoard map={map} shock={shock} onShock={setShock} /></div>
     </>
   )
 }

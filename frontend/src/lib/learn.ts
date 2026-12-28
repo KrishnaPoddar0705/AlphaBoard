@@ -117,23 +117,6 @@ export const REPLAY_MAX_S = 18
 export const replaySeconds = (map: Pick<LearnMap, 'duration_s'>) =>
   map.duration_s > 0 ? Math.min(REPLAY_MAX_S, map.duration_s) : REPLAY_MAX_S
 
-/** The build's steps, and the share of the time gone when each one ends. */
-const REPLAY: [key: string, label: string, ends: number][] = [
-  ['resolve', 'Find the listing', 0.08], ['facts', 'Read filed cost split', 0.3], ['model', 'Map the value chain', 0.78],
-  ['prices', 'Pull commodity history', 0.93], ['factors', 'Compute sensitivities', 1],
-]
-
-/** The checklist as it stood `share` (0 to 1) of the way through this map's build. */
-export function replaySteps(map: Pick<LearnMap, 'pnl'>, share: number): Step[] {
-  let started = true
-  return REPLAY.map(([key, label, ends]) => {
-    const done = share >= ends
-    const status = done ? (key === 'facts' && !map.pnl.source_url ? 'skipped' : 'done') : started ? 'running' : 'pending'
-    started = done
-    return { key, label, status }
-  })
-}
-
 /** ₹ Cr and % formatting shared by the canvases. */
 export const fmtPct = (v: number | null | undefined, d = 1) => (v == null ? '–' : `${v.toFixed(d)}%`)
 export const fmtSigned = (v: number | null | undefined, d = 1, unit = '%') =>

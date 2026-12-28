@@ -1,105 +1,98 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useReducedMotion } from 'framer-motion'
-import type { LearnMap } from '@/lib/learn'
-import { Dots, Line, Solid } from '../iso/draw'
-import { useTour } from '../useTour'
-import { buildBench, VIEW } from './stations'
-import StageDetail from './StageDetail'
+import type { LearnMap, Stage } from '@/lib/learn'
+import PlateCorners from '../PlateCorners'
+import { useWidth } from '../useWidth'
+import Bench from './Bench'
 import StationArt from './StationArt'
-import StationZoom from './StationZoom'
+import { buildBench, VIEW, type StationArt as Art } from './stations'
 
 const KIND_LABEL = { source: 'Raw source', process: 'Processing', company: 'This company', channel: 'Route to market', customer: 'End demand' } as const
+const MARGIN_BARS = { thin: 1, moderate: 2, fat: 3 } as const
+/** The least width a stage's text reads well in; with less, the stages stack. */
+const MIN_COL = 138
 
 /**
- * Act 1, the anatomy: the industry's value chain as stations on one workbench, goods
- * moving along conveyors from raw source to end customer. Coin stacks are each stage's
- * margin pool; the company's factory is the one lit part. The tour lifts one station at
- * a time and the panel beside it says who works there.
+ * Fig 1: the industry's supply chain. Each stage is drawn once, with its name, what it does
+ * and who works there directly under it. It always fits its width: side by side on one bench
+ * where there is room, and one under another where there is not.
  */
 export default function AnatomyFigure({ map }: { map: LearnMap }) {
   const stages = map.value_chain
   const art = useMemo(() => buildBench(stages), [stages])
   const companyAt = Math.max(0, stages.findIndex((s) => s.kind === 'company'))
-  const { active, touring, pick } = useTour(stages.length)
-  const motion = !useReducedMotion()
+  const [ref, width] = useWidth<HTMLDivElement>()
+  const [active, setActive] = useState<number | null>(null)
+  const wide = (width * art.pitch) / VIEW.w >= MIN_COL
+  const label = `Supply chain of ${map.industry.name}: ${stages.map((s) => s.label).join(', then ')}`
 
   return (
-    <section className="lr-plate" aria-label="Industry value chain">
-      <PlateCorners fig="Fig 1" title={map.industry.name || 'Value chain'} hint={touring ? 'Touring · tap a station' : 'Tap a station'}
-        readout={`${stages.length} stages · you are at ${companyAt + 1}`} />
-      <div className="flex flex-col gap-4">
-        <div className="-mx-2 overflow-x-auto px-2 pb-1">
-          <div className="relative" style={{ minWidth: Math.max(760, stages.length * 250) }}>
-            <svg className="iso-svg" viewBox={`0 0 ${VIEW.w} ${VIEW.h}`} role="img" aria-label={`Value chain of ${map.industry.name}`}>
-              {art.feet.map((f) => <Solid key={f.key} paths={f.paths} tone={f.tone} crease="none" />)}
-              {art.bench.map((b) => <Solid key={b.key} paths={b.paths} tone="lo" halo />)}
-              <Solid paths={art.ruler.paths} tone="lo" crease="none" />
-              <Line d={art.ruler.minor} tone="lo" />
-              <Line d={art.ruler.major} tone="mid" />
-              {art.belts.map((belt, i) => (
-                <g key={`belt-${i}`}>
-                  <Solid paths={belt.paths} tone="lo" />
-                  <Dots points={belt.rollers} size={0.9} tone="lo" />
-                  <Line d={belt.flow} tone={i === companyAt || i + 1 === companyAt ? 'lit' : 'mid'} flow />
-                  {motion && [0, 1, 2].map((g) => (
-                    <g key={g} className="lr-good" aria-hidden>
-                      <rect x={-3} y={-5} width={6} height={4.4} rx={0.6} />
-                      <animateMotion dur="4.8s" begin={`${g * 1.6 + i * 0.4}s`} repeatCount="indefinite" path={belt.flow} />
-                    </g>
-                  ))}
-                  <Line d={belt.rails} tone="mid" />
-                </g>
+    <section className="lr-plate" aria-label="Supply chain">
+      <PlateCorners fig="Fig 1" title={map.industry.name || 'Supply chain'} readout={`${stages.length} stages · ${map.name} is stage ${companyAt + 1}`} />
+      <div ref={ref}>
+        {wide ? (
+          <>
+            <Bench art={art} companyAt={companyAt} label={label} active={active} onActive={setActive} />
+            {/* One column per station, centred on the line that drops from it. */}
+            <ol className="flex" style={{ marginLeft: `${((art.stations[0].anchor[0] - art.pitch / 2) / VIEW.w) * 100}%`, width: `${((art.pitch * stages.length) / VIEW.w) * 100}%` }}>
+              {stages.map((s, i) => (
+                <li key={s.id} className="lr-stage min-w-0 flex-1 px-1.5" data-active={active === i ? '' : undefined}
+                  onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive(null)}>
+                  <StageText s={s} i={i} last={i === stages.length - 1} centred />
+                </li>
               ))}
-              {art.stations.map((st) => (
-                <g key={st.id} className="lr-station" data-active={st.index === active ? '' : undefined}
-                  data-dim={st.index !== active ? '' : undefined}
-                  onClick={() => pick(st.index)} onMouseEnter={() => pick(st.index)}
-                  role="button" tabIndex={0} aria-label={stages[st.index].label}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') pick(st.index) }}>
-                  <StationArt st={st} motion={motion} />
-                </g>
-              ))}
-            </svg>
-            {/* Labels hang from each plinth's front edge, in screen space so text stays crisp. */}
-            {art.stations.map((st) => {
-              const s = stages[st.index]
-              return (
-                <button key={st.id} type="button" onClick={() => pick(st.index)}
-                  className="lr-tag" data-active={st.index === active ? '' : undefined} data-company={s.kind === 'company' ? '' : undefined}
-                  style={{ left: `${(st.anchor[0] / VIEW.w) * 100}%`, top: `${(st.anchor[1] / VIEW.h) * 100}%` }}>
-                  <span className="lr-tag-kind">{String(st.index + 1).padStart(2, '0')} · {KIND_LABEL[s.kind]}</span>
-                  <span className="lr-tag-label">{s.label}</span>
-                  {s.flow_out && st.index < stages.length - 1 && <span className="lr-tag-flow">→ {s.flow_out}</span>}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-        <div className="grid gap-4 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-          {art.stations[active] && <StationZoom st={art.stations[active]} stage={stages[active]} motion={motion} />}
-          <StageDetail map={map} stage={stages[active]} index={active} />
-        </div>
+            </ol>
+          </>
+        ) : (
+          <ol aria-label={label}>
+            {stages.map((s, i) => (
+              <li key={s.id} className="lr-row grid grid-cols-[108px_minmax(0,1fr)] gap-3 pb-5" data-last={i === stages.length - 1 ? '' : undefined}>
+                <Tile st={art.stations[i]} />
+                <StageText s={s} i={i} last={i === stages.length - 1} />
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
-      <Legend />
+      <p className="mt-4 font-mono text-[10.5px] text-[#8A8476]">
+        Bars and coin stacks show how fat each stage's margin is. The stage in orange is {map.name}. Companies named are examples, not a full list.
+      </p>
     </section>
   )
 }
 
-export function PlateCorners({ fig, title, hint, readout }: { fig: string; title: string; hint: string; readout: string }) {
+function Tile({ st }: { st: Art }) {
+  const motion = !useReducedMotion()
+  const [x0, y0, x1, y1] = st.box
   return (
-    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#8A8476]">
-      <span><span className="text-[#1C1B17]">{fig}</span> · {title}</span>
-      <span className="normal-case tracking-[0.04em]">{hint} · <span className="tabular-nums text-[#4A463D]">{readout}</span></span>
-    </div>
+    <svg className="iso-svg relative" viewBox={`${x0} ${y0} ${x1 - x0} ${y1 - y0}`} aria-hidden>
+      <StationArt st={st} motion={motion} />
+    </svg>
   )
 }
 
-function Legend() {
+function StageText({ s, i, last, centred }: { s: Stage; i: number; last: boolean; centred?: boolean }) {
+  const own = s.kind === 'company'
+  const ink = own ? '#D9481C' : '#1C1B17'
   return (
-    <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 font-mono text-[10.5px] text-[#8A8476]">
-      <span><span className="mr-1.5 inline-block h-2 w-3 border border-[#D9481C] bg-[#FFF4EC] align-middle" />this company</span>
-      <span><span className="mr-1.5 inline-block h-2 w-2 rounded-full border border-[#1C1B17] align-middle" />coins = margin pool (2 thin · 4 moderate · 7 fat)</span>
-      <span><span className="mr-1.5 inline-block w-4 border-t border-dashed border-[#857F70] align-middle" />goods flowing downstream</span>
+    <div className={`flex min-w-0 flex-col gap-1.5 ${centred ? 'items-center text-center' : ''}`}>
+      <p className="font-mono text-[10px]" style={{ color: own ? ink : '#6F6A60' }}>{i + 1}. {KIND_LABEL[s.kind]}</p>
+      <h3 className="font-mono text-[13px] font-semibold leading-tight" style={{ color: ink }}>{s.label}</h3>
+      <p className="text-[12.5px] leading-snug text-[#4A463D]">{s.does}</p>
+      {s.players.length > 0 && (
+        <ul className={`flex flex-wrap gap-1 ${centred ? 'justify-center' : ''}`} aria-label="Companies at this stage">
+          {s.players.map((p) => (
+            <li key={p} className="max-w-full rounded-sm border bg-[#FFFDF6] px-1.5 py-0.5 text-[11.5px] leading-tight text-[#1C1B17]" style={{ borderColor: own ? '#E9A78F' : '#D7D0C2' }}>{p}</li>
+          ))}
+        </ul>
+      )}
+      <p className="flex items-center gap-1.5 font-mono text-[10.5px] text-[#6F6A60]">
+        <span className="flex gap-0.5" aria-hidden>
+          {[1, 2, 3].map((n) => <span key={n} className="h-2 w-3 border" style={{ borderColor: ink, background: n <= MARGIN_BARS[s.margin] ? ink : 'transparent' }} />)}
+        </span>
+        {s.margin} margin
+      </p>
+      {s.flow_out && !last && <p className="font-mono text-[10.5px] leading-snug text-[#6F6A60]">→ {s.flow_out}</p>}
     </div>
   )
 }

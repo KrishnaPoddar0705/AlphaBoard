@@ -122,9 +122,11 @@ so RLS scopes it -- needs `database/migration_command_center_forensics.sql`. For
 `forensics/calc.py` and `forensics/checks.py`; never let the LLM compute a number.
 
 Command Center > Learn (`?view=learn&s=SYMBOL`) takes any company or ticker and draws three
-canvases: the industry value chain as isometric stations (a port of the anatomy skill's kit in
-`frontend/src/components/learn/iso/`), a revenue -> cost bucket -> input -> root raw material
-teardown, and a factor board. `backend/app/learn`: Screener's expense schedules give the filed
+canvases: Fig 1, the industry's supply chain as isometric stations (a port of the anatomy skill's kit in
+`frontend/src/components/learn/iso/`) with each stage's companies under it; Fig 2, the company itself: "If X, then Y"
+cards (`lib/learnWhatIf.ts`, the same shock maths as Fig 3's sliders), then one flow of what it sells -> revenue ->
+filed cost buckets -> inputs -> raw material, then its edge and threat; and Fig 3, a factor board. Figures lay
+themselves out for the width they get (`useWidth`) and never scroll sideways. `backend/app/learn`: Screener's expense schedules give the filed
 buckets, one OpenRouter call (`LEARN_MODEL`) gives structure only (stages, input split, a proxy
 key from `learn/catalog.py`), and `learn/factors.py` computes every number (correlation, beta,
 AR(1) baseline, margin bps) from Yahoo chart-API weekly closes. Maps are cached in memory and in
@@ -133,7 +135,9 @@ at once and rebuilt behind it. The BSE 500 (`learn/bse500.txt`) is built ahead o
 `python -m app.learn.seed build app/learn/bse500.txt OUT_DIR`, then `... seed upload OUT_DIR`, and is public with
 no sign-in at `/learn` and `/learn/:symbol` (`GET /api/learn/public*`: stored maps only, never a build; other
 stored maps stay private because they show what users looked up). A stored map still plays the loading screen
-(`useReplay.ts`) for as long as its build took, 18 s at most, once per tab.
+(`useReplay.ts`, `LearnProgress.tsx`; what it types and when is `lib/learnScript.ts`) for as long as its build took, 18 s at
+most, once per tab. Company logos are our own files in `frontend/public/logos`, fetched by `scripts/learn_logos.py` (which
+also writes `src/data/learnLogos.json`); a company without one shows its initials.
 
 Command Center > Forecast (`?view=forecast&s=SYMBOL`, public teaser at `/forecast/:symbol`) checks
 management's promises from the last 12 calls against what happened, scores them, and seals a

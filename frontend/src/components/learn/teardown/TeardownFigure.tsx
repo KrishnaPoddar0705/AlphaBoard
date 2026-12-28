@@ -1,77 +1,87 @@
 import { useMemo, useState } from 'react'
-import { fmtCr, fmtPct, type LearnMap } from '@/lib/learn'
-import { PlateCorners } from '../anatomy/AnatomyFigure'
-import { GROUP_INK, layout, lineage, SK, type SNode } from './sankey'
+import { fmtPct, type LearnMap } from '@/lib/learn'
+import { whatIfs, type WhatIf } from '@/lib/learnWhatIf'
+import PlateCorners from '../PlateCorners'
+import { useWidth } from '../useWidth'
+import CompanyNotes from './CompanyNotes'
 import InputDetail from './InputDetail'
+import WhatIfCards from './WhatIfCards'
+import { BAR, GROUP_INK, layout, lineage, type SNode } from './sankey'
+
+const HEADS = ['What it sells', 'Revenue', 'Where the money goes', 'What it buys', 'Raw material']
 
 /**
- * Act 2, the teardown: ₹100 of sales taken apart. Revenue splits into the filed cost
- * buckets and operating profit, each bucket into the inputs it buys, and each input
- * back to the raw material at the root of its chain. Pick any block to isolate its
- * whole lineage; an input opens its supply chain in the panel.
+ * Fig 2: the company itself. What would move its numbers, then one flow from what it sells,
+ * through its accounts, to the raw materials it depends on, then its edge and threat. Pick a
+ * block to follow it both ways; a cost also opens its own supply chain below the flow.
  */
-export default function TeardownFigure({ map }: { map: LearnMap }) {
-  const { nodes, links } = useMemo(() => layout(map), [map])
-  const firstInput = nodes.find((n) => n.kind === 'input')
+export default function TeardownFigure({ map, onTry }: { map: LearnMap; onTry: (w: WhatIf) => void }) {
+  const [ref, width] = useWidth<HTMLDivElement>()
+  const flow = useMemo(() => (width ? layout(map, width) : null), [map, width])
+  const cards = useMemo(() => whatIfs(map), [map])
   const [picked, setPicked] = useState<string | null>(null)
-  const focus = picked ? lineage(picked, links) : null
-  const input = nodes.find((n) => n.id === (picked?.startsWith('i:') ? picked : firstInput?.id))?.input
+  const focus = picked && flow ? lineage(picked, flow.links) : null
+  const input = flow?.nodes.find((n) => n.id === picked)?.input
   const tracked = map.inputs.filter((i) => i.proxy).reduce((s, i) => s + i.cost_pct, 0)
+  const leaves = new Set(flow?.links.map((l) => l.from))
+  const groups = [...new Set(map.inputs.map((i) => i.proxy?.group ?? 'none'))].map((g) => (g === 'rates' ? 'fx' : g))
 
   return (
-    <section className="lr-plate" aria-label="Cost teardown">
-      <PlateCorners fig="Fig 2" title="₹100 of sales, taken apart" hint="Tap a block to isolate"
-        readout={`${fmtPct(tracked, 0)} of sales tracks a market price`} />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="-mx-2 overflow-x-auto px-2">
-          <svg className="min-w-[1000px] w-full md:min-w-[760px]" viewBox={`0 0 ${SK.w} ${SK.h}`} role="img" aria-label="Revenue to raw materials"
-            onClick={(e) => { if (e.target === e.currentTarget) setPicked(null) }}>
-            {['Revenue', 'Cost buckets · filed', 'Inputs · est. split', 'Root raw material'].map((t, c) => (
-              <text key={t} x={[30, 330, 650, 980][c]} y={16} className="lr-col-head">{t.toUpperCase()}</text>
-            ))}
-            {links.map((l) => (
-              <path key={l.id} d={l.d} fill="none" strokeWidth={l.w}
-                stroke={l.group ? GROUP_INK[l.group] : '#1C1B17'}
-                className="lr-ribbon" data-dim={focus && !focus.has(l.id) ? '' : undefined}
-                data-on={focus?.has(l.id) ? '' : undefined} />
-            ))}
-            {nodes.map((n) => (
-              <NodeBlock key={n.id} n={n} dim={!!focus && !focus.has(n.id)} active={picked === n.id}
-                onPick={() => setPicked(picked === n.id ? null : n.id)} revenue={map.pnl.revenue} />
-            ))}
-          </svg>
+    <section className="lr-plate flex flex-col gap-5" aria-label={`Inside ${map.name}`}>
+      <div>
+        <PlateCorners fig="Fig 2" title={`Inside ${map.name}`} readout={`${fmtPct(tracked, 0)} of sales is spent on things with a market price`} />
+        <WhatIfCards cards={cards} onTry={onTry} />
+      </div>
+
+      <div>
+        <div ref={ref}>
+          {flow && (
+            <>
+              <div className="relative mb-2 h-8 font-mono text-[11px] leading-tight text-[#6F6A60]" aria-hidden>
+                {flow.cols.map((c, i) => c.w > 0 && <span key={i} className="absolute bottom-0" style={{ left: c.x, width: c.w }}>{HEADS[i]}</span>)}
+              </div>
+              <div className="relative" style={{ height: flow.height }}>
+                <svg className="absolute inset-0" width={width} height={flow.height} aria-hidden>
+                  {flow.links.map((l) => (
+                    <path key={l.id} d={l.d} fill={l.group ? GROUP_INK[l.group] : l.to === 'profit' ? '#2F8F5B' : '#1C1B17'}
+                      className="lr-ribbon" data-dim={focus && !focus.has(l.id) ? '' : undefined} data-on={focus?.has(l.id) ? '' : undefined} />
+                  ))}
+                </svg>
+                {flow.nodes.map((n) => (
+                  <Block key={n.id} n={n} dim={!!focus && !focus.has(n.id)} active={picked === n.id} open={leaves.has(n.id)} onPick={() => setPicked(picked === n.id ? null : n.id)} />
+                ))}
+              </div>
+            </>
+          )}
         </div>
-        {input ? <InputDetail input={input} map={map} /> : null}
+        {input && <InputDetail input={input} map={map} />}
+        <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 font-mono text-[10.5px] text-[#6F6A60]">
+          {[...new Set(groups)].map((g) => (
+            <span key={g}><span className="mr-1.5 inline-block h-2 w-3 align-middle" style={{ background: GROUP_INK[g], opacity: 0.7 }} />
+              {g === 'none' ? 'no market price' : g === 'fx' ? 'currency / rates' : g}</span>
+          ))}
+          <span>Tap a block to follow it. % are of sales; the split of sales and of each cost is an AI estimate.</span>
+          {map.pnl.source_url && <a className="underline" href={map.pnl.source_url} target="_blank" rel="noreferrer">Accounts: Screener, {map.pnl.basis?.toLowerCase()}</a>}
+        </div>
       </div>
-      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 font-mono text-[10.5px] text-[#8A8476]">
-        {(['energy', 'metals', 'agri', 'fx', 'none'] as const).map((g) => (
-          <span key={g}><span className="mr-1.5 inline-block h-2 w-3 align-middle" style={{ background: GROUP_INK[g], opacity: 0.55 }} />
-            {g === 'none' ? 'no market proxy' : g === 'fx' ? 'currency / rates' : g}</span>
-        ))}
-        <span><span className="mr-1.5 inline-block h-2 w-3 border border-dashed border-[#857F70] align-middle" />estimated split</span>
-        {map.pnl.source_url && <a className="underline" href={map.pnl.source_url} target="_blank" rel="noreferrer">Buckets: Screener · {map.pnl.basis}</a>}
-      </div>
+
+      {/* The flow has room for what it sells only on a wide page; elsewhere the notes list it. */}
+      <CompanyNotes map={map} offerings={!!flow && flow.cols[0].w === 0} />
     </section>
   )
 }
 
-function NodeBlock({ n, dim, active, onPick, revenue }: { n: SNode; dim: boolean; active: boolean; onPick: () => void; revenue: number | null }) {
-  const ink = n.kind === 'profit' ? '#2F8F5B' : n.group ? GROUP_INK[n.group] : '#1C1B17'
-  const labelLeft = n.col === 3
-  const value = n.kind === 'revenue' ? (revenue ? fmtCr(revenue) : '100%') : fmtPct(n.value)
+function Block({ n, dim, active, open, onPick }: { n: SNode; dim: boolean; active: boolean; open: boolean; onPick: () => void }) {
+  const ink = n.kind === 'profit' ? '#2F8F5B' : n.kind === 'rest' ? '#9A9384' : n.group ? GROUP_INK[n.group] : '#1C1B17'
+  const bar = { top: n.y - n.top, height: n.h, width: BAR, background: ink }
   return (
-    <g className="lr-node" data-dim={dim ? '' : undefined} onClick={(e) => { e.stopPropagation(); onPick() }}
-      role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') onPick() }}>
-      <rect x={n.x} y={n.y} width={SK.node} height={n.h} rx={1.5}
-        fill={n.kind === 'revenue' || n.kind === 'bucket' ? '#1C1B17' : ink}
-        fillOpacity={n.kind === 'input' || n.kind === 'root' ? 0.85 : 1}
-        stroke={active ? '#D9481C' : 'none'} strokeWidth={2}
-        strokeDasharray={n.estimated && n.kind === 'bucket' ? '3 2' : undefined} />
-      <text x={labelLeft ? n.x + SK.node + 8 : n.x + SK.node + 6} y={n.y + Math.min(n.h / 2, 14) + 4}
-        className="lr-node-label" data-strong={active ? '' : undefined}>
-        {n.label}
-        <tspan className="lr-node-value" dx={6}>{value}</tspan>
-      </text>
-    </g>
+    <button type="button" onClick={onPick} aria-pressed={active} className="lr-node absolute flex items-center text-left" data-dim={dim ? '' : undefined}
+      data-active={active ? '' : undefined} style={{ left: n.x, top: n.top, width: n.w, height: n.slot }}>
+      <span className="absolute left-0" style={bar} />
+      <span className="min-w-0 break-words font-mono text-[11px] leading-[14px] text-[#1C1B17]" style={{ padding: `0 ${BAR + 6}px`, width: '100%' }}>
+        {n.label} <span className="tabular-nums" style={{ color: n.kind === 'profit' ? '#2F7D51' : '#6F6A60' }}>{n.note ?? fmtPct(n.value)}</span>
+      </span>
+      {open && <span className="absolute right-0" style={bar} />}
+    </button>
   )
 }

@@ -5,20 +5,25 @@
 .lr-act { border-bottom: 2px solid transparent; color: #4A463D; }
 .lr-act[data-active] { border-color: #1C1B17; color: #1C1B17; }
 
-/* Act 1 */
-.lr-station { cursor: pointer; transition: transform 420ms cubic-bezier(.32,.72,0,1), opacity 300ms; outline: none; }
+/* Fig 1 */
+.lr-station { transition: transform 420ms cubic-bezier(.32,.72,0,1); }
 .lr-station[data-active] { transform: translateY(-7px); }
-.lr-station[data-dim] { opacity: .62; }
-.lr-station:focus-visible .iso-edge { stroke: #D9481C; }
-.lr-tag { position: absolute; transform: translate(-50%, 10px); display: flex; flex-direction: column; align-items: center;
-  font-family: ui-monospace, "SF Mono", Menlo, monospace; color: #4A463D; white-space: nowrap; padding-top: 6px; }
-.lr-tag::before { content: ""; position: absolute; top: -10px; left: 50%; height: 14px; border-left: 1px solid #B3AC9B; }
-.lr-tag::after { content: ""; position: absolute; top: -12px; left: calc(50% - 2px); width: 5px; height: 5px; border-radius: 50%; background: #1C1B17; }
-.lr-tag-kind { font-size: 9px; letter-spacing: .1em; text-transform: uppercase; color: #8A8476; }
-.lr-tag-label { font-size: 12px; font-weight: 600; color: #1C1B17; }
-.lr-tag-flow { font-size: 9.5px; color: #8A8476; }
-.lr-tag[data-active] .lr-tag-label { text-decoration: underline; text-underline-offset: 3px; }
-.lr-tag[data-company] .lr-tag-label, .lr-tag[data-company] .lr-tag-kind { color: #D9481C; }
+.lr-lead { stroke: #B3AC9B; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.lr-lead-dot { fill: #857F70; }
+.lr-lead[data-company] { stroke: #D9481C; }
+.lr-lead-dot[data-company] { fill: #D9481C; }
+.lr-stage { transition: opacity 260ms; padding-top: 6px; }
+ol:has(> .lr-stage[data-active]) > .lr-stage:not([data-active]) { opacity: .55; }
+/* Stacked stages: a dashed line carries on from one drawing to the next. */
+.lr-row { position: relative; }
+.lr-row:not([data-last])::before { content: ""; position: absolute; left: 54px; top: 24px; bottom: -24px; border-left: 1px dashed #B3AC9B; }
+
+/* The loading screen: parts drop into place, belts slide in, text types itself. */
+.lr-part { animation: lr-drop 460ms cubic-bezier(.2,.9,.25,1.12) backwards; }
+@keyframes lr-drop { from { opacity: 0; transform: translateY(-34px); } }
+.lr-belt { animation: lr-in 420ms 200ms cubic-bezier(.32,.72,0,1) backwards; }
+.lr-caret { display: inline-block; width: .55em; height: 1.05em; margin-left: 1px; vertical-align: -.18em; background: #D9481C; animation: lr-blink 900ms steps(1, end) infinite; }
+@keyframes lr-blink { 50% { opacity: 0; } }
 
 /* Smoke from stacks and towers: puffs that rise, swell and fade. Paper ink, not a glow. */
 .lr-smoke circle { fill: #B9B2A2; opacity: 0; transform-box: fill-box; transform-origin: center;
@@ -31,16 +36,13 @@
 /* Goods riding the conveyors between stations. */
 .lr-good rect { fill: #FFFDF6; stroke: #4A463D; stroke-width: .6; }
 
-/* Act 2 */
-.lr-col-head { font: 600 10px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .1em; fill: #8A8476; }
-.lr-ribbon { stroke-opacity: .2; transition: stroke-opacity 260ms; }
-.lr-ribbon[data-on] { stroke-opacity: .5; }
-.lr-ribbon[data-dim] { stroke-opacity: .05; }
-.lr-node { cursor: pointer; transition: opacity 260ms; outline: none; }
+/* Fig 2 */
+.lr-ribbon { fill-opacity: .2; transition: fill-opacity 260ms; }
+.lr-ribbon[data-on] { fill-opacity: .5; }
+.lr-ribbon[data-dim] { fill-opacity: .05; }
+.lr-node { cursor: pointer; transition: opacity 260ms; }
+.lr-node:hover, .lr-node[data-active] { background: #FFFDF6; }
 .lr-node[data-dim] { opacity: .3; }
-.lr-node-label { font: 11px ui-monospace, "SF Mono", Menlo, monospace; fill: #1C1B17; paint-order: stroke; stroke: #F7F3E7; stroke-width: 3px; stroke-linejoin: round; }
-.lr-node-label[data-strong] { font-weight: 700; }
-.lr-node-value { fill: #8A8476; }
 .lr-step-label { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: #1C1B17; }
 .lr-step-label[data-last] { font-weight: 700; fill: #D9481C; }
 .lr-step-tag { font: 9px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .1em; fill: #A39D8E; }
@@ -49,16 +51,19 @@
 @keyframes lr-in { from { opacity: 0; transform: translateY(4px); } }
 .lr-fade { animation: lr-in 320ms cubic-bezier(.32,.72,0,1); }
 
-/* Act 3 */
+/* Fig 3 */
 .lr-range { accent-color: #1C1B17; height: 18px; }
 
-@media (prefers-reduced-motion: reduce) {
-  .lr-station, .lr-step, .lr-fade { transition: none; animation: none; }
-  .lr-smoke, .lr-good { display: none; }
-}
+/* /learn: company pills drifting past, held still while pointed at or focused. */
+.lr-drift { overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+.lr-drift > div { display: flex; width: max-content; animation: lr-drift var(--lap, 90s) linear infinite; }
+.lr-drift[data-back] > div { animation-direction: reverse; }
+.lr-drift:hover > div, .lr-drift:focus-within > div { animation-play-state: paused; }
+@keyframes lr-drift { to { transform: translateX(-50%); } }
 
-/* Phones pan the canvases sideways; keep the station tags to their names. */
-@media (max-width: 767px) {
-  .lr-tag-flow { display: none; }
-  .lr-tag-label { font-size: 11px; }
+@media (prefers-reduced-motion: reduce) {
+  .lr-station, .lr-step, .lr-fade, .lr-part, .lr-belt, .lr-caret { transition: none; animation: none; }
+  .lr-smoke, .lr-good { display: none; }
+  .lr-drift { overflow-x: auto; }
+  .lr-drift > div { animation: none; }
 }
