@@ -7,7 +7,7 @@ ICICIBANK|ICICI Bank
 SBIN|State Bank of India
 TCS|Tata Consultancy Services
 BAJFINANCE|Bajaj Finance
-NSE|National Stock Exchange of India
+544937|National Stock Exchange of India
 LT|Larsen & Toubro
 SUNPHARMA|Sun Pharmaceutical Industries
 LICI|Life Insurance Corporation of India
@@ -412,7 +412,7 @@ J&KBANK|The Jammu & Kashmir Bank
 PARADEEP|Paradeep Phosphates
 KPITTECH|KPIT Technologies
 CAPLIPOINT|Caplin Point Laboratories
-NSDL|National Securities Depository
+544467|National Securities Depository
 DEVYANI|Devyani International
 NAVA|Nava
 ANANTRAJ|Anant Raj
