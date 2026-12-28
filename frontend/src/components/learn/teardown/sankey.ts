@@ -4,8 +4,8 @@
  * material at the root of its chain.
  *
  * Drawn at the container's own width in real pixels, so it never scrolls and text never
- * shrinks. A node is [bar | label | bar]: ribbons run only between nodes, never under a
- * label. Bar heights are true shares of sales; a small one gets a taller row, not a taller bar.
+ * shrinks. A node is [bar | label | bar] on a tinted ground that joins the ribbons on
+ * either side of it. Bar heights are true shares of sales; a small one gets a taller row, not a taller bar.
  * Pure: the map and a width in, boxes and ribbon paths out.
  */
 import { fmtCr, fmtPct, type Input, type LearnMap } from '@/lib/learn'
@@ -14,7 +14,7 @@ import { isLender, unexplained } from '@/lib/learnWhatIf'
 export const BAR = 6
 const GAP = 6, LINE = 14, CHAR = 6.7, BASE_H = 470
 /** Offerings, revenue, buckets, inputs, roots: each node's share of the width. Ribbons get the rest. */
-const WIDE = [0.17, 0.095, 0.15, 0.2, 0.15], MID = [0, 0.13, 0.2, 0.28, 0.2], NARROW = [0, 0, 0.38, 0.5, 0]
+const WIDE = [0.17, 0.11, 0.15, 0.2, 0.15], MID = [0, 0.155, 0.2, 0.28, 0.2], NARROW = [0, 0, 0.38, 0.5, 0]
 const sharesFor = (width: number) => (width >= 900 ? WIDE : width >= 640 ? MID : NARROW)
 
 export type NodeKind = 'offer' | 'revenue' | 'bucket' | 'profit' | 'rest' | 'input' | 'root'

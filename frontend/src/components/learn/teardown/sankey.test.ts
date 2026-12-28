@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/api', () => ({ api: {} }))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 import type { LearnMap } from '@/lib/learn'
-import { layout, lineage, rowsOf } from './sankey'
+import { BAR, layout, lineage, rowsOf } from './sankey'
 
 const map = {
   pnl: { opm: 15, revenue: 1000 }, offerings: [{ name: 'Oil', share: 70, customer: '' }, { name: 'Flour', share: 20, customer: '' }],
@@ -15,6 +15,12 @@ const map = {
 describe('layout', () => {
   it('never draws wider than it is given, whatever the width', () => {
     for (const w of [300, 700, 960, 1300]) expect(Math.max(...layout(map, w).nodes.map((n) => n.x + n.w))).toBeLessThanOrEqual(w + 0.01)
+  })
+  it('keeps the revenue figure on one line', () => {
+    for (const revenue of [61631, 1199000]) for (const w of [640, 700, 900, 1300]) {
+      const rev = layout({ ...map, pnl: { ...map.pnl, revenue } }, w).nodes.find((n) => n.kind === 'revenue')!
+      expect(rev.note!.length * 6.7).toBeLessThanOrEqual(rev.w - BAR * 2 - 12)
+    }
   })
   it('gives every label a row of its own', () => {
     for (const w of [300, 700, 1300]) {

@@ -38,10 +38,12 @@ ol:has(> .lr-stage[data-active]) > .lr-stage:not([data-active]) { opacity: .55; 
 
 /* Fig 2 */
 .lr-ribbon { fill-opacity: .2; transition: fill-opacity 260ms; }
-.lr-ribbon[data-on] { fill-opacity: .5; }
+.lr-ribbon[data-on] { fill-opacity: .42; }
 .lr-ribbon[data-dim] { fill-opacity: .05; }
 .lr-node { cursor: pointer; transition: opacity 260ms; }
-.lr-node:hover, .lr-node[data-active] { background: #FFFDF6; }
+/* The same ink and strength as the ribbon beside it, so the two meet without a seam. */
+.lr-body { opacity: .2; transition: opacity 260ms; }
+.lr-node:hover .lr-body, .lr-node[data-on] .lr-body { opacity: .42; }
 .lr-node[data-dim] { opacity: .3; }
 .lr-step-label { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: #1C1B17; }
 .lr-step-label[data-last] { font-weight: 700; fill: #D9481C; }
