@@ -33,6 +33,7 @@ type ViewEntry = { label: string; aliases: string[]; devOnly?: boolean }
 /** One entry per Command Center view. Typed against View so a new view must be added here. */
 const COMMAND_CENTER_VIEWS = {
   home: { label: 'Today', aliases: ['today', 'home', 'command center', 'command centre', 'dashboard', 'home screen'] },
+  news: { label: 'Newsflow', aliases: ['newsflow', 'news flow', 'news', 'latest news', 'news feed', 'stock news', 'market news'] },
   forecast: { label: 'Forecast', aliases: ['forecast', 'forecasts', 'promise score', 'management promises', 'promise ledger', 'earnings forecast'] },
   forensics: { label: 'Forensics', aliases: ['forensics', 'forensic', 'forensic reports', 'forensics report'] },
   learn: { label: 'Learn', aliases: ['learn', 'learning', 'company anatomy', 'value chain', 'cost teardown', 'teardown'] },

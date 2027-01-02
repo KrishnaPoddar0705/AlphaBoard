@@ -3264,6 +3264,30 @@ scheduler.add_job(
 )
 _forecast_watch.catch_up()
 
+# Newsflow (app/newsflow): news for every covered stock from free sources, every two
+# minutes from 08:00 to 22:00 IST and every fifteen overnight (the job itself decides,
+# so the trigger stays simple). Needs a service-role key; NEWSFLOW_ENABLED=0 turns it off
+# -- e.g. on a local backend pointed at the production database, so two machines are not
+# fetching the same news.
+import os as _os
+from datetime import timedelta as _timedelta, timezone as _timezone
+from apscheduler.triggers.interval import IntervalTrigger as _IntervalTrigger
+from .newsflow import pipeline as _newsflow
+
+if not _newsflow.configured():
+    print("[newsflow] no NEWSFLOW_SERVICE_KEY, BRIEF_SERVICE_KEY or SUMMARY_CACHE_KEY: Newsflow is off")
+elif _os.getenv("NEWSFLOW_ENABLED", "1").strip() == "0":
+    print("[newsflow] NEWSFLOW_ENABLED=0: Newsflow is off")
+else:
+    scheduler.add_job(
+        func=_newsflow.tick,
+        trigger=_IntervalTrigger(minutes=2, timezone='UTC'),
+        next_run_time=datetime.now(_timezone.utc) + _timedelta(seconds=20),
+        id='newsflow', name='Newsflow: fetch news for covered stocks', replace_existing=True,
+        max_instances=1, coalesce=True, misfire_grace_time=60,
+    )
+    print("Scheduled Newsflow every 2 minutes")
+
 
 # ---------------------------------------------------------------------------
 # Thinking Board connectors (Command Center). Authenticated with the caller's Supabase

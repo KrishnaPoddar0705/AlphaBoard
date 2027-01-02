@@ -1,11 +1,12 @@
 import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
-export type View = 'home' | 'forecast' | 'forensics' | 'learn' | 'board' | 'matrix' | 'thinking' | 'calendar' | 'activity' | 'diagnostics'
+export type View = 'home' | 'news' | 'forecast' | 'forensics' | 'learn' | 'board' | 'matrix' | 'thinking' | 'calendar' | 'activity' | 'diagnostics'
 
 // Not exported: a value export alongside a component breaks Fast Refresh.
 const TITLES: Record<View, string> = {
   home: 'Today',
+  news: 'Newsflow',
   forecast: 'Forecast',
   forensics: 'Forensics',
   learn: 'Learn',
@@ -40,10 +41,15 @@ export default function CommandCenterChrome({ view, onLog, onAdd }: Props) {
 
   return (
     <header className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#D7D0C2] pb-3">
-      <div>
-        <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6F6A60]">Command Center</p>
-        <h1 className="font-mono text-lg font-semibold text-[#1C1B17]">{TITLES[view]}</h1>
-      </div>
+      {/* Newsflow's title stands alone and larger; the other views keep the "Command Center" kicker. */}
+      {view === 'news' ? (
+        <h1 className="font-mono text-2xl font-semibold text-[#1C1B17] sm:text-3xl">{TITLES[view]}</h1>
+      ) : (
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6F6A60]">Command Center</p>
+          <h1 className="font-mono text-lg font-semibold text-[#1C1B17]">{TITLES[view]}</h1>
+        </div>
+      )}
 
       <div className="flex items-center gap-2">
         {onAdd && (
