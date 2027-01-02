@@ -18,6 +18,8 @@ const ThinkingBoardView = lazy(() => import('@/components/command-center/thinkin
 const ForensicsView = lazy(() => import('@/components/command-center/forensics/ForensicsView'))
 // Lazy: Learn's isometric kit and canvases only download on its own view.
 const LearnView = lazy(() => import('@/components/learn/LearnView'))
+// Lazy: the news feed is only needed on its own view.
+const NewsflowView = lazy(() => import('@/components/newsflow/NewsflowView'))
 // Lazy: the promise ledger and backtest chart are only needed on their own view.
 const ForecastView = lazy(() => import('@/components/forecast/ForecastView'))
 
@@ -61,6 +63,11 @@ export default function CommandCenter() {
       <SessionNotice />
 
       {view === 'home' && <HomeView onLog={openLog} onLogFor={openLogFor} />}
+      {view === 'news' && (
+        <Suspense fallback={<div className="h-64 animate-pulse rounded-md bg-[#EFE9DA]" />}>
+          <NewsflowView />
+        </Suspense>
+      )}
       {view === 'forensics' && (
         <Suspense fallback={<div className="h-64 animate-pulse rounded-md bg-[#EFE9DA]" />}>
           <ForensicsView />

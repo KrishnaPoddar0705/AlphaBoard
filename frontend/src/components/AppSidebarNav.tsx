@@ -2,7 +2,7 @@ import * as React from "react"
 import { Link, useLocation } from "react-router-dom"
 import { useUser } from "@clerk/clerk-react"
 import {
-  BarChart3, CalendarDays, ChevronRight, Clock, Gauge, GraduationCap, Handshake, LayoutGrid, LineChart, PenLine, Radio,
+  BarChart3, CalendarDays, ChevronRight, Clock, Gauge, GraduationCap, Handshake, LayoutGrid, LineChart, Newspaper, PenLine, Radio,
   ScanSearch, Stethoscope, Table2, Target, TrendingUp, Users,
 } from "lucide-react"
 import {
@@ -20,6 +20,7 @@ type Icon = React.ComponentType<{ className?: string }>
  */
 const COMMAND_CENTER: Array<{ view: string | null; title: string; icon: Icon }> = [
   { view: null, title: "Today", icon: Gauge },
+  { view: "news", title: "Newsflow", icon: Newspaper },
   { view: "forecast", title: "Forecast", icon: Handshake },
   { view: "forensics", title: "Forensics", icon: ScanSearch },
   { view: "learn", title: "Learn", icon: GraduationCap },

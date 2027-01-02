@@ -168,6 +168,15 @@ on the app's own button. Overheard phrases are first checked by `/api/voice/agen
 Replies are spoken by `/api/voice/speak` (`voice_tts.py`, Gemini TTS via OpenRouter,
 `VOICE_TTS_VOICE`), falling back to the browser's voice.
 
+Command Center > Newsflow (`?view=news`) shows the last 7 days of news about covered stocks.
+`backend/app/newsflow` runs in the APScheduler every 2 minutes (every tick 08:00-22:00 IST,
+every 15 minutes overnight): Google News RSS per company in rotation plus ET / Moneycontrol /
+Livemint RSS, matched to stocks by name, acronym and NSE symbol (`news_symbols`, filled from
+Screener), grouped into `news_stories` and labelled by headline rules (attention / interesting /
+general). It writes with `NEWSFLOW_SERVICE_KEY` (else `BRIEF_SERVICE_KEY`, else
+`SUMMARY_CACHE_KEY`); `NEWSFLOW_ENABLED=0` turns it off. The browser reads `news_feed()`, scoped
+to the caller's coverage by RLS -- needs `database/migration_newsflow.sql`.
+
 Optional: `DRISHTI_API_KEY` (Fly secret). Feeds the Thinking Board's concall, announcements,
 news and results connectors (`backend/app/research_sources.py`). Without it those fall back to
 Screener.in / Yahoo. `/api/board/sources/*` is the one FastAPI route that verifies the caller's
